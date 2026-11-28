@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.GnssStatus
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -21,6 +22,7 @@ import app.kompaktfit.R
 import app.kompaktfit.data.RunEntity
 import app.kompaktfit.data.TrackPointEntity
 import app.kompaktfit.domain.AutoPauseTracker
+import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.RunAction
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.domain.RunState
@@ -38,7 +40,7 @@ import kotlin.math.abs
 
 class RunTrackingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val autoPause = AutoPauseTracker()
+    private var autoPause = AutoPauseTracker()
     private val locationManager by lazy { getSystemService(LocationManager::class.java) }
     private val applicationData by lazy { application as KompaktFitApplication }
 
@@ -56,6 +58,9 @@ class RunTrackingService : Service() {
     private var ascentMeters = 0.0
     private var descentMeters = 0.0
     private var timerJob: Job? = null
+    private var acceptedGpsPoints = 0
+    private var satellitesInUse = 0
+    private var currentActivityType = ActivityType.ROAD_RUN
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,6 +94,11 @@ class RunTrackingService : Service() {
         val active = applicationData.database.runDao().activeRun()
         if (active != null) {
             restoreSnapshot(active)
+            acceptedGpsPoints = applicationData.database.runDao().points(active.id).size
+            startForegroundTracking()
+            applicationData.bleSensors.connectSavedDevice()
+            startLocationUpdates()
+            publish()
             return
         }
         if (!hasPreciseLocationPermission()) {
@@ -99,6 +109,12 @@ class RunTrackingService : Service() {
         startedAtMillis = System.currentTimeMillis()
         segmentStartedElapsedRealtime = SystemClock.elapsedRealtime()
         state = RunState.RUNNING
+        val activityType = applicationData.preferences.activityType
+        currentActivityType = activityType
+        autoPause = AutoPauseTracker(
+            pauseSpeedMetersPerSecond = activityType.autoPauseSpeedMetersPerSecond,
+            resumeSpeedMetersPerSecond = activityType.autoResumeSpeedMetersPerSecond,
+        )
         elapsedMillis = 0
         movingMillis = 0
         distanceMeters = 0.0
@@ -106,10 +122,13 @@ class RunTrackingService : Service() {
         descentMeters = 0.0
         sequence = 0
         previousLocation = null
+        previousTimestamp = 0
+        previousAltitude = null
         currentRunId = applicationData.database.runDao().insertRun(
             RunEntity(
                 startedAtMillis = startedAtMillis,
                 state = state!!.name,
+                activityType = activityType.name,
             ),
         )
         startForegroundTracking()
@@ -125,6 +144,12 @@ class RunTrackingService : Service() {
             return
         }
         restoreSnapshot(run)
+        val activityType = ActivityType.fromStored(run.activityType)
+        currentActivityType = activityType
+        autoPause = AutoPauseTracker(
+            pauseSpeedMetersPerSecond = activityType.autoPauseSpeedMetersPerSecond,
+            resumeSpeedMetersPerSecond = activityType.autoResumeSpeedMetersPerSecond,
+        )
         sequence = applicationData.database.runDao().points(run.id).maxOfOrNull { it.sequence } ?: 0
         state = RunState.RUNNING
         segmentStartedElapsedRealtime = SystemClock.elapsedRealtime()
@@ -138,6 +163,11 @@ class RunTrackingService : Service() {
     private fun restoreSnapshot(run: RunEntity) {
         currentRunId = run.id
         state = run.state.let(RunState::valueOf)
+        currentActivityType = ActivityType.fromStored(run.activityType)
+        autoPause = AutoPauseTracker(
+            pauseSpeedMetersPerSecond = currentActivityType.autoPauseSpeedMetersPerSecond,
+            resumeSpeedMetersPerSecond = currentActivityType.autoResumeSpeedMetersPerSecond,
+        )
         startedAtMillis = run.startedAtMillis
         elapsedMillis = run.elapsedMillis
         movingMillis = run.movingMillis
@@ -203,17 +233,35 @@ class RunTrackingService : Service() {
             fail("Location manager is unavailable")
             return
         }
-        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            fail("GPS is disabled on the Kompakt")
+        if (!manager.isLocationEnabled) {
+            fail("Location is disabled on the Kompakt")
             return
         }
-        manager.requestLocationUpdates(
-            LocationManager.GPS_PROVIDER,
-            1_000L,
-            0f,
-            locationListener,
-            mainLooper,
-        )
+        val providers = manager.allProviders
+            .filter { manager.isProviderEnabled(it) }
+            .filterNot { it == LocationManager.PASSIVE_PROVIDER }
+        if (providers.isEmpty()) {
+            fail("No enabled location provider is available")
+            return
+        }
+        providers.forEach { provider ->
+            manager.requestLocationUpdates(
+                provider,
+                1_000L,
+                0f,
+                locationListener,
+                mainLooper,
+            )
+        }
+        manager.registerGnssStatusCallback(gnssCallback, android.os.Handler(mainLooper))
+        providers
+            .mapNotNull(manager::getLastKnownLocation)
+            .filter {
+                it.hasAccuracy() && it.time >= System.currentTimeMillis() - RECENT_LOCATION_MILLIS
+            }
+            .minByOrNull { it.accuracy }
+            ?.let { lastKnown -> serviceScope.launch { onLocation(lastKnown) } }
+        publishStatus("Acquiring via ${providers.joinToString()}", providers.joinToString())
         timerJob?.cancel()
         timerJob = serviceScope.launch {
             while (isActive) {
@@ -230,6 +278,7 @@ class RunTrackingService : Service() {
     private fun stopLocationUpdates() {
         if (hasPreciseLocationPermission()) {
             locationManager?.removeUpdates(locationListener)
+            locationManager?.unregisterGnssStatusCallback(gnssCallback)
         }
     }
 
@@ -237,10 +286,20 @@ class RunTrackingService : Service() {
         serviceScope.launch { onLocation(location) }
     }
 
+    private val gnssCallback = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            satellitesInUse = (0 until status.satelliteCount).count { status.usedInFix(it) }
+            publish()
+        }
+    }
+
     private suspend fun onLocation(location: Location) {
         if (currentRunId == null || !location.hasAccuracy()) return
         if (location.accuracy > MAX_ACCURACY_METERS) {
-            publishLocation(location)
+            publishLocation(
+                location,
+                "GPS is ${location.accuracy.toInt()} m—waiting for a fix below 80 m",
+            )
             return
         }
         if (location.time - previousTimestamp < MIN_SAMPLE_MILLIS) return
@@ -257,9 +316,12 @@ class RunTrackingService : Service() {
                 location.longitude,
             )
             val measuredSpeed = segmentDistance / elapsedSeconds
-            if (measuredSpeed > MAX_PLAUSIBLE_SPEED) return
+            val maxPlausibleSpeed = currentActivityType.maxPlausibleSpeedMetersPerSecond
+            if (measuredSpeed > maxPlausibleSpeed) return
             if (calculatedSpeed == null || calculatedSpeed <= 0.0) calculatedSpeed = measuredSpeed
-            if (segmentDistance < location.accuracy * 0.5f && measuredSpeed < 0.5) {
+            if (measuredSpeed < MIN_MOVING_SPEED &&
+                segmentDistance < MIN_STATIONARY_JITTER_METERS
+            ) {
                 segmentDistance = 0.0
             }
             if (state == RunState.RUNNING) distanceMeters += segmentDistance
@@ -280,7 +342,11 @@ class RunTrackingService : Service() {
             if (applicationData.preferences.autoPause && calculatedSpeed != null) {
                 when (autoPause.sample(calculatedSpeed, false)) {
                     AutoPauseTracker.Action.PAUSE -> {
+                        storePoint(location, calculatedSpeed)
+                        previousLocation = location
+                        previousTimestamp = location.time
                         pauseRun(true)
+                        publishLocation(location)
                         return
                     }
                     else -> Unit
@@ -291,7 +357,11 @@ class RunTrackingService : Service() {
             previousTimestamp = location.time
         } else if (state == RunState.AUTO_PAUSED && calculatedSpeed != null) {
             when (autoPause.sample(calculatedSpeed, true)) {
-                AutoPauseTracker.Action.RESUME -> resumeRun(true)
+                AutoPauseTracker.Action.RESUME -> {
+                    resumeRun(true)
+                    distanceMeters += segmentDistance
+                    storePoint(location, calculatedSpeed)
+                }
                 else -> Unit
             }
             previousLocation = location
@@ -324,6 +394,7 @@ class RunTrackingService : Service() {
                 cadenceRpm = sensors.cadenceRpm,
             ),
         )
+        acceptedGpsPoints++
     }
 
     private fun observeSensors() {
@@ -379,7 +450,7 @@ class RunTrackingService : Service() {
         segmentStartedElapsedRealtime = now
     }
 
-    private fun publishLocation(location: Location) {
+    private fun publishLocation(location: Location, gpsStatusMessage: String? = null) {
         val sensors = currentSensors()
         TrackingState.update(
             TrackingSnapshot(
@@ -392,6 +463,10 @@ class RunTrackingService : Service() {
                 longitude = location.longitude,
                 currentSpeedMetersPerSecond = location.speed.takeIf { location.hasSpeed() }?.toDouble(),
                 accuracyMeters = location.accuracy.takeIf { location.hasAccuracy() },
+                acceptedPoints = acceptedGpsPoints,
+                gpsStatusMessage = gpsStatusMessage,
+                provider = location.provider,
+                satellitesInUse = satellitesInUse,
                 heartRateBpm = sensors.heartRateBpm,
                 cadenceRpm = sensors.cadenceRpm,
             ),
@@ -412,6 +487,10 @@ class RunTrackingService : Service() {
                 longitude = current.longitude,
                 currentSpeedMetersPerSecond = current.currentSpeedMetersPerSecond,
                 accuracyMeters = current.accuracyMeters,
+                acceptedPoints = acceptedGpsPoints,
+                gpsStatusMessage = current.gpsStatusMessage,
+                provider = current.provider,
+                satellitesInUse = satellitesInUse,
                 heartRateBpm = sensors.heartRateBpm,
                 cadenceRpm = sensors.cadenceRpm,
             ),
@@ -420,6 +499,18 @@ class RunTrackingService : Service() {
 
     private fun fail(message: String) {
         TrackingState.update(TrackingState.snapshot.value.copy(error = message))
+    }
+
+    private fun publishStatus(message: String, provider: String? = null) {
+        TrackingState.update(
+            TrackingState.snapshot.value.copy(
+                runId = currentRunId,
+                state = state,
+                gpsStatusMessage = message,
+                provider = provider,
+                satellitesInUse = satellitesInUse,
+            ),
+        )
     }
 
     private fun reset() {
@@ -432,6 +523,9 @@ class RunTrackingService : Service() {
         previousLocation = null
         previousTimestamp = 0
         sequence = 0
+        acceptedGpsPoints = 0
+        satellitesInUse = 0
+        currentActivityType = ActivityType.ROAD_RUN
         TrackingState.update(TrackingSnapshot())
     }
 
@@ -484,10 +578,12 @@ class RunTrackingService : Service() {
         const val ACTION_DISCARD = "app.kompaktfit.action.DISCARD"
         private const val CHANNEL_ID = "run_tracking"
         private const val NOTIFICATION_ID = 4101
-        private const val MAX_ACCURACY_METERS = 35f
-        private const val MAX_PLAUSIBLE_SPEED = 12.0
+        private const val MAX_ACCURACY_METERS = 80f
+        private const val MIN_MOVING_SPEED = 0.5
+        private const val MIN_STATIONARY_JITTER_METERS = 8.0
         private const val MAX_ALTITUDE_DELTA_METERS = 30.0
         private const val MIN_SAMPLE_MILLIS = 700L
         private const val SENSOR_STALE_MILLIS = 15_000L
+        private const val RECENT_LOCATION_MILLIS = 5 * 60_000L
     }
 }

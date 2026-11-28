@@ -32,6 +32,7 @@ Verify:
 
 - In an open outdoor area, record GPS acquisition time from cold and warm start.
 - Start, pause manually, resume, finish, and export.
+- Export at least one road run, trail run, road bike, mountain bike, walk, and hike; verify the expected Strava activity type.
 - Confirm finish prevents duplicate taps and that discard requires confirmation.
 - Walk and stop to exercise auto-pause hysteresis; verify distance does not spike through repeated stops.
 - Walk through a known distance and compare GPS distance within an agreed device tolerance.
@@ -58,6 +59,14 @@ Verify:
 - Zoom in, zoom out, and recenter with explicit buttons.
 - Open the same route with Wi-Fi disabled; confirm the route remains visible and the map explains that tiles are unavailable.
 - Check history thumbnails at normal and enlarged font settings and verify an E-Ink screen refresh leaves no unusable ghosting.
+
+### Activity analysis
+
+- Open Overview, Charts, and Splits pages using explicit buttons.
+- Compare summary values against the raw run and Strava import.
+- Verify charts render without clipping or redraw animation.
+- Confirm split time, pace, and optional sensor fields, including partial final splits.
+- Confirm missing altitude or sensor data displays unavailable values rather than zeroes.
 
 ### BLE sensors
 

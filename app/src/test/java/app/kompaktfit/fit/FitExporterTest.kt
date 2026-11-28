@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import com.garmin.fit.SessionMesg
 
 class FitExporterTest {
     @get:Rule
@@ -25,6 +26,7 @@ class FitExporterTest {
             startedAtMillis = 1_700_000_000_000,
             finishedAtMillis = 1_700_000_305_000,
             state = "FINISHED",
+            activityType = "MOUNTAIN_BIKE",
             elapsedMillis = 305_000,
             movingMillis = 300_000,
             distanceMeters = 1_100.0,
@@ -47,11 +49,19 @@ class FitExporterTest {
         var records = 0
         var sessions = 0
         var laps = 0
+        var sessionSport = com.garmin.fit.Sport.GENERIC
+        var sessionSubSport = com.garmin.fit.SubSport.GENERIC
         val decodedSuccessfully = decoded.read(output.inputStream(), object : com.garmin.fit.MesgListener {
             override fun onMesg(mesg: Mesg) {
                 when (mesg.num) {
                     com.garmin.fit.MesgNum.RECORD -> records++
-                    com.garmin.fit.MesgNum.SESSION -> sessions++
+                    com.garmin.fit.MesgNum.SESSION -> {
+                        sessions++
+                        SessionMesg(mesg).also {
+                            sessionSport = it.sport
+                            sessionSubSport = it.subSport
+                        }
+                    }
                     com.garmin.fit.MesgNum.LAP -> laps++
                 }
             }
@@ -60,6 +70,8 @@ class FitExporterTest {
         assertEquals(3, records)
         assertEquals(1, sessions)
         assertEquals(2, laps)
+        assertEquals(com.garmin.fit.Sport.CYCLING, sessionSport)
+        assertEquals(com.garmin.fit.SubSport.MOUNTAIN, sessionSubSport)
     }
 
     private fun point(

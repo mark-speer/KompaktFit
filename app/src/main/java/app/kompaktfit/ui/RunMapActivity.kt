@@ -15,6 +15,7 @@ import app.kompaktfit.R
 import app.kompaktfit.data.TrackPointEntity
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.fit.SplitCalculator
+import app.kompaktfit.domain.ActivityType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,7 +101,8 @@ class RunMapActivity : AppCompatActivity() {
                 (data.run.movingMillis / 1_000.0) /
                     (data.run.distanceMeters / unitMeters),
             )
-            findViewById<TextView>(R.id.mapTitle).text = date
+            findViewById<TextView>(R.id.mapTitle).text =
+                "${ActivityType.fromStored(data.run.activityType).displayName} · $date"
             findViewById<TextView>(R.id.mapSummary).text =
                 "%.2f %s · %s · %s /%s".format(
                     data.run.distanceMeters / unitMeters,

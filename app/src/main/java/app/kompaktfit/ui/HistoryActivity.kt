@@ -19,6 +19,7 @@ import app.kompaktfit.R
 import app.kompaktfit.data.RunEntity
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.fit.FitExporter
+import app.kompaktfit.domain.ActivityType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -56,7 +57,7 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun showDetails(run: RunEntity) {
-        startActivity(RunMapActivity.intent(this, run.id))
+        startActivity(RunDetailsActivity.intent(this, run.id))
     }
 
     private fun exportRun(run: RunEntity) {
@@ -159,7 +160,8 @@ class RunAdapter(
     override fun onBindViewHolder(holder: RunViewHolder, position: Int) {
         val run = runs[position]
         val dateFormat = SimpleDateFormat("EEE, MMM d · HH:mm", Locale.getDefault())
-        holder.date.text = dateFormat.format(Date(run.startedAtMillis))
+        holder.date.text = "${ActivityType.fromStored(run.activityType).displayName} · " +
+            dateFormat.format(Date(run.startedAtMillis))
         val unit = if (metricUnits) 1_000.0 else 1_609.344
         val name = if (metricUnits) "km" else "mi"
         val pace = RunMath.formatPace(

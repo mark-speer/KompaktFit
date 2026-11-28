@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import app.kompaktfit.data.RunWithPoints
+import app.kompaktfit.domain.ActivityType
 import com.garmin.fit.DateTime
 import com.garmin.fit.DeviceInfoMesg
 import com.garmin.fit.FileEncoder
@@ -48,6 +49,7 @@ class FitExporter(private val context: Context) {
         val run = data.run
         val points = data.points
         val encoder = FileEncoder(output)
+        val activityType = ActivityType.fromStored(run.activityType)
         try {
             val start = DateTime(Date(run.startedAtMillis))
             val end = DateTime(Date(run.finishedAtMillis ?: (points.lastOrNull()?.timestampMillis ?: run.startedAtMillis)))
@@ -112,8 +114,8 @@ class FitExporter(private val context: Context) {
                         split.maxHeartRate?.let { setMaxHeartRate(it.toShort()) }
                         split.averageCadence?.let { setAvgCadence(it.toShort()) }
                         split.maxCadence?.let { setMaxCadence(it.toShort()) }
-                        setSport(com.garmin.fit.Sport.RUNNING)
-                        setSubSport(com.garmin.fit.SubSport.STREET)
+                        setSport(activityType.fitSport)
+                        setSubSport(activityType.fitSubSport)
                     },
                 )
             }
@@ -130,8 +132,8 @@ class FitExporter(private val context: Context) {
                         setEndPositionLat(it.latitude.toSemicircles())
                         setEndPositionLong(it.longitude.toSemicircles())
                     }
-                    setSport(com.garmin.fit.Sport.RUNNING)
-                    setSubSport(com.garmin.fit.SubSport.STREET)
+                    setSport(activityType.fitSport)
+                    setSubSport(activityType.fitSubSport)
                     setTotalElapsedTime(run.elapsedMillis / 1_000f)
                     setTotalTimerTime(run.movingMillis / 1_000f)
                     setTotalMovingTime(run.movingMillis / 1_000f)

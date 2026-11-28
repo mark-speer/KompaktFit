@@ -2,6 +2,7 @@ package app.kompaktfit.data
 
 import android.content.Context
 import androidx.core.content.edit
+import app.kompaktfit.domain.ActivityType
 
 class AppPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("kompakt_fit", Context.MODE_PRIVATE)
@@ -18,9 +19,14 @@ class AppPreferences(context: Context) {
         get() = preferences.getString(KEY_HEART_RATE_DEVICE, null)
         set(value) = preferences.edit { putString(KEY_HEART_RATE_DEVICE, value) }
 
+    var activityType: ActivityType
+        get() = ActivityType.fromStored(preferences.getString(KEY_ACTIVITY_TYPE, null))
+        set(value) = preferences.edit { putString(KEY_ACTIVITY_TYPE, value.name) }
+
     private companion object {
         const val KEY_METRIC_UNITS = "metric_units"
         const val KEY_AUTO_PAUSE = "auto_pause"
         const val KEY_HEART_RATE_DEVICE = "heart_rate_device"
+        const val KEY_ACTIVITY_TYPE = "activity_type"
     }
 }

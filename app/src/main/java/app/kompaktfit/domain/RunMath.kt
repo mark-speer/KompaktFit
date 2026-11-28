@@ -34,6 +34,15 @@ object RunMath {
         return (movingMillis / 1000.0) / (distanceMeters / 1_609.344)
     }
 
+    fun paceForUnit(
+        distanceMeters: Double,
+        movingMillis: Long,
+        unitMeters: Double,
+    ): Double? {
+        if (distanceMeters <= 0.0 || movingMillis <= 0 || unitMeters <= 0.0) return null
+        return (movingMillis / 1_000.0) / (distanceMeters / unitMeters)
+    }
+
     fun formatDuration(durationMillis: Long): String {
         val totalSeconds = (durationMillis / 1_000).coerceAtLeast(0)
         val hours = totalSeconds / 3_600

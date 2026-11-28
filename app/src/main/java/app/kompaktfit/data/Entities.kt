@@ -11,6 +11,7 @@ data class RunEntity(
     val startedAtMillis: Long,
     val finishedAtMillis: Long? = null,
     val state: String,
+    val activityType: String = "ROAD_RUN",
     val elapsedMillis: Long = 0,
     val movingMillis: Long = 0,
     val distanceMeters: Double = 0.0,

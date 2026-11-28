@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import app.kompaktfit.KompaktFitApplication
 import app.kompaktfit.R
 import app.kompaktfit.domain.RunMath
+import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.RunState
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.tracking.RunTrackingService
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindButtons() {
+        findViewById<Button>(R.id.activityButton).text = app.preferences.activityType.displayName
+        findViewById<Button>(R.id.activityButton).setOnClickListener { selectActivityType() }
         findViewById<Button>(R.id.startButton).setOnClickListener { requestStart() }
         findViewById<Button>(R.id.pauseButton).setOnClickListener {
             sendServiceAction(RunTrackingService.ACTION_PAUSE)
@@ -136,12 +139,17 @@ class MainActivity : AppCompatActivity() {
             in 10f..20f -> getString(R.string.gps_fair)
             else -> getString(R.string.gps_poor)
         }
+        val source = snapshot.provider?.let { " · $it" } ?: ""
+        val satellites = snapshot.satellitesInUse.takeIf { it > 0 }?.let { " · $it sats" } ?: ""
+        val gpsDetail = snapshot.gpsStatusMessage
+            ?: "$gps$source$satellites · ${snapshot.acceptedPoints} points"
         findViewById<TextView>(R.id.sensorValue).text =
-            "GPS: $gps · HR: ${snapshot.heartRateBpm?.toString() ?: "—"} · " +
+            "GPS: $gpsDetail · HR: ${snapshot.heartRateBpm?.toString() ?: "—"} · " +
                 "CAD: ${snapshot.cadenceRpm?.toString() ?: "—"}"
 
         val active = state?.isActive == true
         findViewById<View>(R.id.startButton).visibility = if (active) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.activityButton).visibility = if (active) View.GONE else View.VISIBLE
         findViewById<View>(R.id.pauseButton).visibility =
             if (state == RunState.RUNNING) View.VISIBLE else View.GONE
         findViewById<View>(R.id.resumeButton).visibility =
@@ -167,9 +175,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun selectActivityType() {
+        val types = ActivityType.entries
+        AlertDialog.Builder(this)
+            .setTitle(R.string.choose_activity)
+            .setItems(types.map { it.displayName }.toTypedArray()) { _, index ->
+                val selected = types[index]
+                app.preferences.activityType = selected
+                findViewById<Button>(R.id.activityButton).text = selected.displayName
+            }
+            .show()
+    }
+
     private fun startRun() {
         val locationManager = getSystemService(LocationManager::class.java)
-        if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) {
+        if (locationManager?.isLocationEnabled != true) {
             showToast(getString(R.string.location_disabled))
             return
         }

@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">KompaktFit</string>
     <string name="ready">Ready</string>
-    <string name="start_run">Start run</string>
+    <string name="start_run">Start activity</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
     <string name="finish">Finish and export</string>
@@ -67,4 +67,14 @@
     <string name="recenter">Recenter route</string>
     <string name="map_requires_network">Map tiles require Wi-Fi. The route is still visible when tiles are unavailable.</string>
     <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="choose_activity">Choose activity</string>
+    <string name="activity_type_road_run">Road run</string>
+    <string name="overview">Overview</string>
+    <string name="charts">Charts</string>
+    <string name="pace_over_distance">Pace over distance</string>
+    <string name="speed_over_distance">Speed over distance (%1$s)</string>
+    <string name="elevation_over_distance">Elevation over distance</string>
+    <string name="heart_rate_over_distance">Heart rate over distance</string>
+    <string name="no_splits">No split data recorded.</string>
+    <string name="open_route_map">Open route map</string>
 </resources>

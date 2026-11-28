@@ -7,14 +7,18 @@ The app does not use Google Play services, analytics, accounts, or Strava OAuth.
 ## MVP features
 
 - Start, pause, resume, auto-pause, finish, and confirmed discard.
+- Select road run, trail run, road bike, mountain bike, gravel bike, walk, or hike before each activity.
 - GPS track, distance, duration, moving time, pace, ascent/descent, and kilometer splits.
 - Optional BLE heart-rate (Heart Rate Service) and running cadence (Running Speed and Cadence Service).
 - Foreground tracking service with a persistent Android notification.
 - Room-backed recovery and local run history.
 - Re-export and deletion of completed runs.
 - Online OpenStreetMap basemap for completed runs and low-redraw route thumbnails in history.
+- Per-activity analysis with pace/speed, elevation, and heart-rate charts.
+- Overview metrics, GPS quality, pause time, elevation gain/loss, and detailed splits.
 - Metric and imperial display units.
 - Garmin FIT SDK output for running/street activities.
+- Garmin FIT sport/sub-sport metadata matching the selected activity.
 - Exports in `Documents/KompaktFit`.
 
 ## Build
@@ -54,6 +58,8 @@ See [device validation](docs/device-validation.md) before treating a build as Ko
 ## Recording
 
 Grant precise location and the tracking notification permission. Keep system GPS enabled, remain outdoors for the initial fix, and wait for GPS to become good or fair before starting.
+
+Select the activity type above **Start activity**. The selected type is stored with that activity and remains unchanged for exports and history.
 
 Optional sensor connection:
 
