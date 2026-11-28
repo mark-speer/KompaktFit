@@ -1,0 +1,324 @@
+package app.kompaktfit.ui
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import app.kompaktfit.KompaktFitApplication
+import app.kompaktfit.R
+import app.kompaktfit.domain.RunMath
+import app.kompaktfit.domain.RunState
+import app.kompaktfit.fit.FitExporter
+import app.kompaktfit.tracking.RunTrackingService
+import app.kompaktfit.tracking.TrackingSnapshot
+import app.kompaktfit.tracking.TrackingState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : AppCompatActivity() {
+    private val app by lazy { application as KompaktFitApplication }
+    private var pendingStart = false
+    private var pendingBluetooth = false
+    private var lastExportedRunId: Long? = null
+    private var recoveryShown = false
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { permissions ->
+        if (pendingStart) {
+            pendingStart = false
+            if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+                startRun()
+            } else {
+                showToast(getString(R.string.permission_required))
+            }
+        }
+        if (pendingBluetooth) {
+            pendingBluetooth = false
+            if (permissions[Manifest.permission.BLUETOOTH_CONNECT] == true &&
+                permissions[Manifest.permission.BLUETOOTH_SCAN] == true
+            ) {
+                scanForSensor()
+            } else {
+                showToast(getString(R.string.bluetooth_permission_required))
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        bindButtons()
+        observeTracking()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkRecovery()
+    }
+
+    private fun bindButtons() {
+        findViewById<Button>(R.id.startButton).setOnClickListener { requestStart() }
+        findViewById<Button>(R.id.pauseButton).setOnClickListener {
+            sendServiceAction(RunTrackingService.ACTION_PAUSE)
+        }
+        findViewById<Button>(R.id.resumeButton).setOnClickListener {
+            sendServiceAction(RunTrackingService.ACTION_RESUME)
+        }
+        findViewById<Button>(R.id.finishButton).setOnClickListener {
+            sendServiceAction(RunTrackingService.ACTION_FINISH)
+        }
+        findViewById<Button>(R.id.discardButton).setOnClickListener { confirmDiscard() }
+        findViewById<Button>(R.id.historyButton).setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
+        findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
+    }
+
+    private fun observeTracking() {
+        lifecycleScope.launch {
+            TrackingState.snapshot.collectLatest { snapshot ->
+                render(snapshot)
+                if (snapshot.error != null) showToast(snapshot.error)
+                val runId = snapshot.runId
+                if (snapshot.state == RunState.FINISHED &&
+                    runId != null &&
+                    lastExportedRunId != runId
+                ) {
+                    lastExportedRunId = runId
+                    exportFinishedRun(runId)
+                }
+            }
+        }
+    }
+
+    private fun render(snapshot: TrackingSnapshot) {
+        val preferences = app.preferences
+        val state = snapshot.state
+        val isMetric = preferences.metricUnits
+        val distance = if (isMetric) snapshot.distanceMeters / 1_000.0 else snapshot.distanceMeters / 1_609.344
+        val pace = if (isMetric) {
+            RunMath.paceSecondsPerKilometer(snapshot.distanceMeters, snapshot.movingMillis)
+        } else {
+            RunMath.paceSecondsPerMile(snapshot.distanceMeters, snapshot.movingMillis)
+        }
+        findViewById<TextView>(R.id.statusText).text = when (state) {
+            null, RunState.FINISHED -> getString(R.string.ready)
+            RunState.RUNNING -> if (snapshot.error == null) "Recording" else snapshot.error
+            RunState.PAUSED -> getString(R.string.paused)
+            RunState.AUTO_PAUSED -> getString(R.string.auto_paused)
+        }
+        findViewById<TextView>(R.id.durationValue).text = RunMath.formatDuration(snapshot.elapsedMillis)
+        findViewById<TextView>(R.id.distanceValue).text = "%.2f".format(distance)
+        findViewById<TextView>(R.id.paceValue).text = RunMath.formatPace(pace)
+        findViewById<TextView>(R.id.distanceLabel).text =
+            if (isMetric) "DISTANCE (km)" else "DISTANCE (mi)"
+        findViewById<TextView>(R.id.paceLabel).text =
+            if (isMetric) "PACE (/km)" else "PACE (/mi)"
+
+        val gps = when (snapshot.accuracyMeters) {
+            null -> getString(R.string.gps_waiting)
+            in 0f..10f -> getString(R.string.gps_good)
+            in 10f..20f -> getString(R.string.gps_fair)
+            else -> getString(R.string.gps_poor)
+        }
+        findViewById<TextView>(R.id.sensorValue).text =
+            "GPS: $gps · HR: ${snapshot.heartRateBpm?.toString() ?: "—"} · " +
+                "CAD: ${snapshot.cadenceRpm?.toString() ?: "—"}"
+
+        val active = state?.isActive == true
+        findViewById<View>(R.id.startButton).visibility = if (active) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.pauseButton).visibility =
+            if (state == RunState.RUNNING) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.resumeButton).visibility =
+            if (state == RunState.PAUSED || state == RunState.AUTO_PAUSED) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.finishButton).visibility = if (active) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.discardButton).visibility = if (active) View.VISIBLE else View.GONE
+    }
+
+    private fun requestStart() {
+        val required = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (required.isNotEmpty()) {
+            pendingStart = true
+            permissionLauncher.launch(required.toTypedArray())
+        } else {
+            startRun()
+        }
+    }
+
+    private fun startRun() {
+        val locationManager = getSystemService(LocationManager::class.java)
+        if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) {
+            showToast(getString(R.string.location_disabled))
+            return
+        }
+        sendServiceAction(RunTrackingService.ACTION_START)
+    }
+
+    private fun checkRecovery() {
+        if (recoveryShown || TrackingState.snapshot.value.state?.isActive == true) return
+        recoveryShown = true
+        lifecycleScope.launch {
+            val active = withContext(Dispatchers.IO) { app.database.runDao().activeRun() }
+            if (active == null) return@launch
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(R.string.recover_run_title)
+                .setMessage(R.string.recover_run_message)
+                .setPositiveButton(R.string.continue_run) { _, _ ->
+                    sendServiceAction(RunTrackingService.ACTION_CONTINUE)
+                }
+                .setNegativeButton(R.string.save_available) { _, _ ->
+                    lifecycleScope.launch { exportFinishedRun(active.id) }
+                }
+                .setNeutralButton(R.string.discard) { _, _ ->
+                    lifecycleScope.launch(Dispatchers.IO) { app.database.runDao().deleteRun(active) }
+                }
+                .show()
+        }
+    }
+
+    private fun exportFinishedRun(runId: Long) {
+        lifecycleScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { app.database.runDao().runWithPoints(runId) }
+                    ?: throw IllegalStateException("Run was not found")
+                if (data.points.isEmpty()) {
+                    showToast(getString(R.string.finish_without_points))
+                    return@launch
+                }
+                if (data.run.state != RunState.FINISHED.name) {
+                    val finished = data.run.copy(
+                        state = RunState.FINISHED.name,
+                        finishedAtMillis = data.run.finishedAtMillis ?: System.currentTimeMillis(),
+                    )
+                    withContext(Dispatchers.IO) { app.database.runDao().updateRun(finished) }
+                }
+                val result = FitExporter(this@MainActivity).export(data.copy(run = data.run.copy(
+                    state = RunState.FINISHED.name,
+                    finishedAtMillis = data.run.finishedAtMillis ?: System.currentTimeMillis(),
+                )))
+                withContext(Dispatchers.IO) {
+                    app.database.runDao().run(runId)?.let { run ->
+                        app.database.runDao().updateRun(run.copy(exportDisplayName = result.displayName))
+                    }
+                }
+                TrackingState.update(TrackingSnapshot())
+                showToast(getString(R.string.export_success) + " " + getString(R.string.fit_folder))
+            } catch (exception: Exception) {
+                showToast(getString(R.string.export_failed, exception.message ?: "unknown error"))
+            }
+        }
+    }
+
+    private fun confirmDiscard() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.confirm_discard_title)
+            .setMessage(R.string.confirm_discard_message)
+            .setPositiveButton(R.string.discard) { _, _ ->
+                sendServiceAction(RunTrackingService.ACTION_DISCARD)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showSettings() {
+        val options = arrayOf(
+            getString(if (app.preferences.metricUnits) R.string.use_imperial else R.string.use_metric),
+            getString(if (app.preferences.autoPause) R.string.disable_auto_pause else R.string.enable_auto_pause),
+            getString(R.string.connect_sensor),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings)
+            .setItems(options) { _, index ->
+                when (index) {
+                    0 -> {
+                        app.preferences.metricUnits = !app.preferences.metricUnits
+                        render(TrackingState.snapshot.value)
+                    }
+                    1 -> app.preferences.autoPause = !app.preferences.autoPause
+                    2 -> requestSensorScan()
+                }
+            }
+            .show()
+    }
+
+    private fun requestSensorScan() {
+        val required = listOf(
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_SCAN,
+        ).filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (required.isNotEmpty()) {
+            pendingBluetooth = true
+            permissionLauncher.launch(required.toTypedArray())
+        } else {
+            scanForSensor()
+        }
+    }
+
+    private fun scanForSensor() {
+        lifecycleScope.launch {
+            try {
+                app.bleSensors.startScan()
+                val progress = AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.select_sensor)
+                    .setMessage(R.string.scanning_sensors)
+                    .setNegativeButton(R.string.cancel) { _, _ -> app.bleSensors.stopScan() }
+                    .show()
+                delay(SENSOR_SCAN_MILLIS)
+                app.bleSensors.stopScan()
+                progress.dismiss()
+                app.bleSensors.scanError.value?.let { throw IllegalStateException(it) }
+                val devices = app.bleSensors.devices.value
+                if (devices.isEmpty()) {
+                    showToast(getString(R.string.no_sensors_found))
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(R.string.select_sensor)
+                        .setItems(devices.map { "${it.name}\n${it.address}" }.toTypedArray()) { _, index ->
+                            app.bleSensors.selectDevice(devices[index].address)
+                            showToast(getString(R.string.sensor_connected))
+                        }
+                        .show()
+                }
+            } catch (exception: Exception) {
+                showToast(exception.message ?: "Bluetooth scan failed")
+            }
+        }
+    }
+
+    private fun sendServiceAction(action: String) {
+        val intent = Intent(this, RunTrackingService::class.java).setAction(action)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun showToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private companion object {
+        const val SENSOR_SCAN_MILLIS = 8_000L
+    }
+}

@@ -1,0 +1,82 @@
+# Mudita Kompakt device validation
+
+KompaktFit is built for MuditaOS K 2.0.0 and Mudita's AOSP-12 platform baseline. The exact installed Android API, ABI, sensor behavior, and runtime policies must be captured from the physical phone.
+
+## Read-only platform probe
+
+Connect the Kompakt with USB debugging authorized, then run:
+
+```powershell
+.\tools\probe-kompakt.ps1
+```
+
+The probe reads properties and sensor/service capabilities; it does not change device settings. Archive its report with the tested firmware and APK version.
+
+Verify:
+
+- API level and Android release are supported by `minSdk`.
+- The ABI is compatible with a normal, native-library-free APK.
+- GPS, pressure, and BLE-related system features are present.
+- The app's package installs, its notification is visible, and background tracking is not suspended.
+
+## Physical acceptance checklist
+
+### Installation and permissions
+
+- Install the debug APK through Mudita Center.
+- Deny fine location, then start a run and confirm no location collection occurs.
+- Grant precise location and notification permission.
+- Confirm the app opens and fits at 800×480 without clipped controls at normal and enlarged font settings.
+
+### GPS and controls
+
+- In an open outdoor area, record GPS acquisition time from cold and warm start.
+- Start, pause manually, resume, finish, and export.
+- Confirm finish prevents duplicate taps and that discard requires confirmation.
+- Walk and stop to exercise auto-pause hysteresis; verify distance does not spike through repeated stops.
+- Walk through a known distance and compare GPS distance within an agreed device tolerance.
+- Lose GPS briefly; verify the last reliable track continues without an implausible line jump.
+- Turn the screen off for at least ten minutes; verify a persistent run notification and subsequent samples.
+
+### Recovery
+
+- Force-stop KompaktFit during a running and a paused run.
+- Relaunch and choose **Continue run**; verify points keep monotonically increasing sequence numbers.
+- Force-stop again and choose **Save available data**; decode and inspect the partial activity.
+- Recover once through device reboot if the operating system preserves the app's state.
+
+### Storage
+
+- Finish a run and confirm the FIT file is visible in `Documents/KompaktFit` from the Mudita file manager and Mudita Center.
+- Re-export; confirm the run uses the same deterministic file rather than producing duplicates.
+- Delete the run and confirm its database row and export are removed.
+- Verify failed exports show an explicit error and remain retryable from history.
+
+### Route map
+
+- Open a completed run on Wi-Fi and verify OpenStreetMap attribution, the route, and start/finish markers.
+- Zoom in, zoom out, and recenter with explicit buttons.
+- Open the same route with Wi-Fi disabled; confirm the route remains visible and the map explains that tiles are unavailable.
+- Check history thumbnails at normal and enlarged font settings and verify an E-Ink screen refresh leaves no unusable ghosting.
+
+### BLE sensors
+
+- Pair/connect each intended standard HRM.
+- Verify BLE permission-denial handling, stable reading, stale-data omission after disconnect, reconnect, and sensor cancellation.
+- For each running-speed/cadence sensor, validate recorded cadence and speed independently.
+- Confirm runs with no sensor omit those FIT fields instead of emitting zero values.
+
+### FIT and Strava
+
+- Decode the file with an independent FIT reader in addition to the project's official Garmin SDK test.
+- Confirm FIT CRC/integrity, file ID, sport `running`, sub-sport `street`, records, laps, session, elapsed/timer time, distance, positions, altitude, HR, and cadence.
+- Copy one short and one split-boundary run to a computer and upload each through Strava's web interface.
+- Verify Strava displays the expected activity type, route, distance, duration, pace, splits, elevation, heart rate, and cadence.
+
+## Tested-device matrix
+
+Add a row only after all relevant checks are completed.
+
+| MuditaOS K | Android/API | ABI | APK version | GPS/screen-off | FIT/Strava | BLE HR/RSC | Notes |
+|---|---:|---|---|---|---|---|---|
+| 2.0.0 | Unverified | Unverified | 0.1.0 | Unverified | Unverified | Unverified | Initial planned target |

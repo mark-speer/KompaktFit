@@ -1,0 +1,201 @@
+package app.kompaktfit.ui
+
+import android.app.AlertDialog
+import android.content.ContentResolver
+import android.os.Bundle
+import android.provider.MediaStore
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import app.kompaktfit.KompaktFitApplication
+import app.kompaktfit.R
+import app.kompaktfit.data.RunEntity
+import app.kompaktfit.domain.RunMath
+import app.kompaktfit.fit.FitExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class HistoryActivity : AppCompatActivity() {
+    private val app by lazy { application as KompaktFitApplication }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_history)
+        val list = findViewById<RecyclerView>(R.id.historyList)
+        val empty = findViewById<TextView>(R.id.emptyHistory)
+        list.layoutManager = LinearLayoutManager(this)
+        val adapter = RunAdapter(
+            metricUnits = app.preferences.metricUnits,
+            scope = lifecycleScope,
+            loadPreview = { runId -> app.database.runDao().previewPoints(runId) },
+            onShow = ::showDetails,
+            onExport = ::exportRun,
+            onDelete = ::confirmDelete,
+        )
+        list.adapter = adapter
+        lifecycleScope.launch {
+            app.database.runDao().finishedRuns().collectLatest { runs ->
+                adapter.submit(runs)
+                empty.visibility = if (runs.isEmpty()) View.VISIBLE else View.GONE
+                list.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+    }
+
+    private fun showDetails(run: RunEntity) {
+        startActivity(RunMapActivity.intent(this, run.id))
+    }
+
+    private fun exportRun(run: RunEntity) {
+        lifecycleScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { app.database.runDao().runWithPoints(run.id) }
+                    ?: throw IllegalStateException("Run was not found")
+                val result = FitExporter(this@HistoryActivity).export(data)
+                withContext(Dispatchers.IO) {
+                    app.database.runDao().updateRun(run.copy(exportDisplayName = result.displayName))
+                }
+                showToast(getString(R.string.export_success) + " " + getString(R.string.fit_folder))
+            } catch (exception: Exception) {
+                showToast(getString(R.string.export_failed, exception.message ?: "unknown error"))
+            }
+        }
+    }
+
+    private fun confirmDelete(run: RunEntity) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete_run_title)
+            .setMessage(R.string.delete_run_message)
+            .setPositiveButton(R.string.delete) { _, _ -> deleteRun(run) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun deleteRun(run: RunEntity) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            run.exportDisplayName?.let(::deleteExport)
+            app.database.runDao().deleteRun(run)
+            withContext(Dispatchers.Main) { showToast(getString(R.string.run_deleted)) }
+        }
+    }
+
+    private fun deleteExport(displayName: String) {
+        val resolver = contentResolver
+        resolver.query(
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(displayName, "Documents/KompaktFit/"),
+            null,
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            while (cursor.moveToNext()) {
+                val uri = android.content.ContentUris.withAppendedId(
+                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    cursor.getLong(idColumn),
+                )
+                resolver.delete(uri, null, null)
+            }
+        }
+    }
+
+    private fun summary(run: RunEntity, unitMeters: Double, unitName: String): String {
+        val pace = RunMath.formatPace(
+            if (run.distanceMeters > 0) {
+                (run.movingMillis / 1_000.0) / (run.distanceMeters / unitMeters)
+            } else {
+                null
+            },
+        )
+        return "%.2f %s · %s · %s /%s".format(
+            run.distanceMeters / unitMeters,
+            unitName,
+            RunMath.formatDuration(run.elapsedMillis),
+            pace,
+            unitName,
+        )
+    }
+
+    private fun showToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+}
+
+class RunAdapter(
+    private val metricUnits: Boolean,
+    private val scope: CoroutineScope,
+    private val loadPreview: suspend (Long) -> List<app.kompaktfit.data.TrackPointEntity>,
+    private val onShow: (RunEntity) -> Unit,
+    private val onExport: (RunEntity) -> Unit,
+    private val onDelete: (RunEntity) -> Unit,
+) : RecyclerView.Adapter<RunAdapter.RunViewHolder>() {
+    private var runs: List<RunEntity> = emptyList()
+
+    fun submit(newRuns: List<RunEntity>) {
+        runs = newRuns
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RunViewHolder {
+        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_run, parent, false)
+        return RunViewHolder(view)
+    }
+
+    override fun getItemCount(): Int = runs.size
+
+    override fun onBindViewHolder(holder: RunViewHolder, position: Int) {
+        val run = runs[position]
+        val dateFormat = SimpleDateFormat("EEE, MMM d · HH:mm", Locale.getDefault())
+        holder.date.text = dateFormat.format(Date(run.startedAtMillis))
+        val unit = if (metricUnits) 1_000.0 else 1_609.344
+        val name = if (metricUnits) "km" else "mi"
+        val pace = RunMath.formatPace(
+            if (run.distanceMeters > 0) {
+                (run.movingMillis / 1_000.0) / (run.distanceMeters / unit)
+            } else {
+                null
+            },
+        )
+        holder.summary.text = "%.2f %s · %s · %s /%s".format(
+            run.distanceMeters / unit,
+            name,
+            RunMath.formatDuration(run.elapsedMillis),
+            pace,
+            name,
+        )
+        holder.sensors.text = "HR: ${run.averageHeartRate ?: "—"} · CAD: ${run.averageCadence ?: "—"}"
+        holder.route.tag = run.id
+        holder.route.setPoints(emptyList())
+        scope.launch(Dispatchers.IO) {
+            val points = loadPreview(run.id)
+            withContext(Dispatchers.Main) {
+                if (holder.route.tag == run.id) holder.route.setPoints(points)
+            }
+        }
+        holder.itemView.setOnClickListener { onShow(run) }
+        holder.export.setOnClickListener { onExport(run) }
+        holder.delete.setOnClickListener { onDelete(run) }
+    }
+
+    class RunViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val date: TextView = view.findViewById(R.id.runDate)
+        val summary: TextView = view.findViewById(R.id.runSummary)
+        val sensors: TextView = view.findViewById(R.id.runSensors)
+        val export: Button = view.findViewById(R.id.runExport)
+        val delete: Button = view.findViewById(R.id.runDelete)
+        val route: RoutePreviewView = view.findViewById(R.id.runMapPreview)
+    }
+}

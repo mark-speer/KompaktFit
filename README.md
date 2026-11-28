@@ -1,0 +1,98 @@
+# KompaktFit
+
+KompaktFit is an offline-first Android run recorder designed for the Mudita Kompakt's E-Ink display. It records GPS runs on the phone, can consume standard Bluetooth heart-rate and running-speed/cadence sensors, and writes Garmin FIT activities to a visible device folder.
+
+The app does not use Google Play services, analytics, accounts, or Strava OAuth. Recording remains network-independent; history maps may fetch OpenStreetMap tiles over Wi-Fi. Recorded routes stay local.
+
+## MVP features
+
+- Start, pause, resume, auto-pause, finish, and confirmed discard.
+- GPS track, distance, duration, moving time, pace, ascent/descent, and kilometer splits.
+- Optional BLE heart-rate (Heart Rate Service) and running cadence (Running Speed and Cadence Service).
+- Foreground tracking service with a persistent Android notification.
+- Room-backed recovery and local run history.
+- Re-export and deletion of completed runs.
+- Online OpenStreetMap basemap for completed runs and low-redraw route thumbnails in history.
+- Metric and imperial display units.
+- Garmin FIT SDK output for running/street activities.
+- Exports in `Documents/KompaktFit`.
+
+## Build
+
+Requirements:
+
+- JDK 17
+- Android SDK platform 36
+- Gradle 8.14 wrapper included in this repository
+
+On PowerShell:
+
+```powershell
+$env:JAVA_HOME = 'C:\path\to\jdk-17'
+.\gradlew.bat clean testDebugUnitTest lintDebug assembleDebug
+```
+
+The APK is produced at:
+
+```text
+app\build\outputs\apk\debug\app-debug.apk
+```
+
+The Gradle project intentionally contains no signing keys.
+
+## Install on Mudita Kompakt
+
+Mudita supports sideloading with Mudita Center:
+
+1. Connect Kompakt to the computer.
+2. Open **Mudita Center > Manage Files > App installers**.
+3. Add `app-debug.apk` and approve the installation.
+4. Start KompaktFit from the device application list.
+
+See [device validation](docs/device-validation.md) before treating a build as Kompakt-compatible. The application is configured for AOSP 12/API 31 as its minimum.
+
+## Recording
+
+Grant precise location and the tracking notification permission. Keep system GPS enabled, remain outdoors for the initial fix, and wait for GPS to become good or fair before starting.
+
+Optional sensor connection:
+
+1. Turn on Bluetooth.
+2. Put a standard BLE HRM or running-speed/cadence sensor into pairing mode.
+3. Open **Settings > Connect BLE sensor**.
+4. Select the device after scanning.
+
+The app records valid runs when an optional sensor is absent or disconnects. Sensor fields are omitted rather than fabricated.
+
+## Export and Strava upload
+
+Finishing a run writes:
+
+```text
+Documents/KompaktFit/KompaktFit_<date>_<time>_run_<id>.fit
+```
+
+The folder is exposed through Android MediaStore/`Documents`, not an internet upload. Re-exporting replaces the same run's FIT file.
+
+Completed-run maps use OpenStreetMap tiles and therefore need an internet connection. The route itself and its start/finish markers remain available without map tiles, and run recording never downloads map data.
+
+To upload manually:
+
+1. Copy the FIT file from Kompakt to a computer using Mudita Center or another approved file-transfer method.
+2. Open the Strava website and choose **Upload > File**.
+3. Select the `.fit` file and review sport, track, distance, time, pace, heart rate, and cadence.
+4. Save the activity.
+
+## Privacy and limitations
+
+- Location and sensor data remain local to Kompakt. The app's only network use is requesting OpenStreetMap tiles while viewing completed-run maps.
+- The app does not upload to Strava or depend on a smartwatch companion app.
+- Compatible BLE devices are those implementing standard GATT Heart Rate or Running Speed and Cadence measurement characteristics.
+- GPS, screen-off tracking, storage visibility, BLE reconnect, and Strava import still require physical-device validation.
+- Android/OS-specific compatibility is not inferred from compiling successfully. Record it in the tested-device matrix after running the physical tests.
+
+## Validation
+
+Core unit tests cover state transitions, auto-pause hysteresis, distance/pace formatting, BLE payload parsing, split calculation, and FIT output integrity/message shape.
+
+Android lint and APK assembly are part of the standard build command. Instrument the actual Kompakt with [docs/device-validation.md](docs/device-validation.md) for acceptance testing.
