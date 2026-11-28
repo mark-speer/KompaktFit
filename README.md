@@ -13,6 +13,7 @@ The app does not use Google Play services, analytics, accounts, or Strava OAuth.
 - Foreground tracking service with a persistent Android notification.
 - Room-backed recovery and local run history.
 - Re-export and deletion of completed runs.
+- Automatic/history-button recovery of existing app history from FIT files in `Documents/KompaktFit`.
 - Online OpenStreetMap basemap for completed runs and low-redraw route thumbnails in history.
 - Per-activity analysis with pace/speed, elevation, and heart-rate charts.
 - Overview metrics, GPS quality, pause time, elevation gain/loss, and detailed splits.
@@ -79,6 +80,8 @@ Documents/KompaktFit/KompaktFit_<date>_<time>_run_<id>.fit
 ```
 
 The folder is exposed through Android MediaStore/`Documents`, not an internet upload. Re-exporting replaces the same run's FIT file.
+
+If the app is uninstalled/reinstalled, open **Run history**. KompaktFit automatically attempts to rebuild its local history from its surviving FIT files. **Restore FIT history** can repeat this without creating duplicates.
 
 Completed-run maps use OpenStreetMap tiles and therefore need an internet connection. The route itself and its start/finish markers remain available without map tiles, and run recording never downloads map data.
 

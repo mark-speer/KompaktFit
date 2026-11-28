@@ -20,6 +20,7 @@ import app.kompaktfit.data.RunEntity
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.domain.ActivityType
+import app.kompaktfit.fit.FitHistoryRestorer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -37,6 +38,7 @@ class HistoryActivity : AppCompatActivity() {
         setContentView(R.layout.activity_history)
         val list = findViewById<RecyclerView>(R.id.historyList)
         val empty = findViewById<TextView>(R.id.emptyHistory)
+        findViewById<Button>(R.id.restoreHistoryButton).setOnClickListener { restoreFitHistory() }
         list.layoutManager = LinearLayoutManager(this)
         val adapter = RunAdapter(
             metricUnits = app.preferences.metricUnits,
@@ -48,12 +50,43 @@ class HistoryActivity : AppCompatActivity() {
         )
         list.adapter = adapter
         lifecycleScope.launch {
+            if (app.database.runDao().finishedRunCount() == 0) {
+                restoreFitHistory(false)
+            }
+        }
+        lifecycleScope.launch {
             app.database.runDao().finishedRuns().collectLatest { runs ->
                 adapter.submit(runs)
                 empty.visibility = if (runs.isEmpty()) View.VISIBLE else View.GONE
                 list.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
             }
         }
+    }
+
+    private fun restoreFitHistory(confirm: Boolean = true) {
+        val action: () -> Unit = {
+            lifecycleScope.launch {
+                val result = FitHistoryRestorer(this@HistoryActivity, app.database).restore()
+                showToast(
+                    getString(
+                        R.string.restore_result,
+                        result.restored,
+                        result.skipped,
+                        result.failed,
+                    ),
+                )
+            }
+        }
+        if (!confirm) {
+            action()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.restore_history)
+            .setMessage(R.string.restore_explanation)
+            .setPositiveButton(R.string.restore_history) { _, _ -> action() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showDetails(run: RunEntity) {

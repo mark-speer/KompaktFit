@@ -77,4 +77,7 @@
     <string name="heart_rate_over_distance">Heart rate over distance</string>
     <string name="no_splits">No split data recorded.</string>
     <string name="open_route_map">Open route map</string>
+    <string name="restore_history">Restore FIT history</string>
+    <string name="restore_result">Restored %1$d activities; %2$d already present; %3$d unreadable.</string>
+    <string name="restore_explanation">KompaktFit can rebuild local history from FIT files in Documents/KompaktFit. This does not upload anything.</string>
 </resources>

@@ -1,0 +1,61 @@
+package app.kompaktfit.fit
+
+import android.content.ContentUris
+import android.content.Context
+import android.os.Environment
+import android.provider.MediaStore
+import app.kompaktfit.data.AppDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+data class RestoreResult(
+    val restored: Int,
+    val skipped: Int,
+    val failed: Int,
+)
+
+class FitHistoryRestorer(
+    private val context: Context,
+    private val database: AppDatabase,
+) {
+    suspend fun restore(): RestoreResult = withContext(Dispatchers.IO) {
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val reader = FitArchiveReader()
+        var restored = 0
+        var skipped = 0
+        var failed = 0
+        context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+            arrayOf("${Environment.DIRECTORY_DOCUMENTS}/KompaktFit/", "KompaktFit_%.fit"),
+            "${MediaStore.MediaColumns.DATE_ADDED} ASC",
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                val displayName = cursor.getString(nameColumn)
+                val uri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                try {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Could not read $displayName")
+                    val imported = stream.use { reader.read(it, displayName) }
+                    if (imported == null) {
+                        skipped++
+                        continue
+                    }
+                    if (database.runDao().runAtStartTime(imported.run.startedAtMillis) != null) {
+                        skipped++
+                        continue
+                    }
+                    database.runDao().restoreRun(imported.run, imported.points)
+                    restored++
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+        }
+        RestoreResult(restored, skipped, failed)
+    }
+}

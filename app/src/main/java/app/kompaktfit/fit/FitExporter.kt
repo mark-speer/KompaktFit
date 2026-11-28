@@ -32,7 +32,8 @@ data class FitExportResult(
 class FitExporter(private val context: Context) {
     suspend fun export(runWithPoints: RunWithPoints): FitExportResult = withContext(Dispatchers.IO) {
         require(runWithPoints.points.isNotEmpty()) { "A run with no GPS points cannot be exported" }
-        val displayName = fileName(runWithPoints.run.startedAtMillis, runWithPoints.run.id)
+        val displayName = runWithPoints.run.exportDisplayName
+            ?: fileName(runWithPoints.run.startedAtMillis, runWithPoints.run.id)
         val localFile = File.createTempFile("kompakt-fit-", ".fit", context.cacheDir)
         try {
             writeFitFile(localFile, runWithPoints)

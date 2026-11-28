@@ -22,11 +22,23 @@ interface RunDao {
     @Insert
     suspend fun insertPoint(point: TrackPointEntity)
 
+    @Transaction
+    suspend fun restoreRun(run: RunEntity, points: List<TrackPointEntity>) {
+        val runId = insertRun(run)
+        points.forEach { insertPoint(it.copy(runId = runId)) }
+    }
+
     @Query("SELECT * FROM runs WHERE state != 'FINISHED' ORDER BY startedAtMillis DESC LIMIT 1")
     suspend fun activeRun(): RunEntity?
 
     @Query("SELECT * FROM runs WHERE id = :runId")
     suspend fun run(runId: Long): RunEntity?
+
+    @Query("SELECT * FROM runs WHERE startedAtMillis = :startedAtMillis LIMIT 1")
+    suspend fun runAtStartTime(startedAtMillis: Long): RunEntity?
+
+    @Query("SELECT COUNT(*) FROM runs WHERE state = 'FINISHED'")
+    suspend fun finishedRunCount(): Int
 
     @Query("SELECT * FROM runs WHERE state = 'FINISHED' ORDER BY finishedAtMillis DESC")
     fun finishedRuns(): Flow<List<RunEntity>>

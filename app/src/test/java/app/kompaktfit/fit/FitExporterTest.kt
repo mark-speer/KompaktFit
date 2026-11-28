@@ -7,6 +7,7 @@ import app.kompaktfit.data.TrackPointEntity
 import com.garmin.fit.Decode
 import com.garmin.fit.Mesg
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +73,12 @@ class FitExporterTest {
         assertEquals(2, laps)
         assertEquals(com.garmin.fit.Sport.CYCLING, sessionSport)
         assertEquals(com.garmin.fit.SubSport.MOUNTAIN, sessionSubSport)
+
+        val restored = FitArchiveReader().read(output.inputStream(), output.name)
+        assertNotNull(restored)
+        assertEquals(run.startedAtMillis, restored!!.run.startedAtMillis)
+        assertEquals("MOUNTAIN_BIKE", restored.run.activityType)
+        assertEquals(points.size, restored.points.size)
     }
 
     private fun point(
