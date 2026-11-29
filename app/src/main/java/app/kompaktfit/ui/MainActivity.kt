@@ -104,6 +104,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.historyButton).setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
+        findViewById<Button>(R.id.dashboardButton).setOnClickListener {
+            startActivity(Intent(this, DashboardActivity::class.java))
+        }
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
     }
 

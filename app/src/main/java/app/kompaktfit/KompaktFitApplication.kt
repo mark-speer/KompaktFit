@@ -17,6 +17,6 @@ class KompaktFitApplication : Application() {
             this,
             getSharedPreferences("osmdroid", MODE_PRIVATE),
         )
-        Configuration.getInstance().userAgentValue = "KompaktFit/0.1.8"
+        Configuration.getInstance().userAgentValue = "KompaktFit/0.1.9"
     }
 }

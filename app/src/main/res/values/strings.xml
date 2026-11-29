@@ -91,4 +91,8 @@
     <string name="backup_restored">Restored %1$d activities; %2$d duplicates skipped from %3$d in backup.</string>
     <string name="backup_failed">Backup operation failed: %1$s</string>
     <string name="backup_after_finish_failed">Activity saved, but automatic backup failed: %1$s</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="totals">Totals</string>
+    <string name="personal_records">Records</string>
+    <string name="no_personal_records">No personal records yet.</string>
 </resources>

@@ -50,6 +50,11 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <activity
+            android:name=".ui.DashboardActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <service
             android:name=".tracking.RunTrackingService"
             android:enabled="true"
