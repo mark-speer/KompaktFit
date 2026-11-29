@@ -127,6 +127,16 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/lapButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/lap"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/resumeButton"
             style="@style/Widget.Material3.Button"
             android:layout_width="0dp"

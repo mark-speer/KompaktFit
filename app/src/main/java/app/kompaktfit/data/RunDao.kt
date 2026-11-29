@@ -40,6 +40,12 @@ interface RunDao {
     @Query("SELECT COUNT(*) FROM runs WHERE state = 'FINISHED'")
     suspend fun finishedRunCount(): Int
 
+    @Insert
+    suspend fun insertManualLap(lap: ManualLapEntity)
+
+    @Query("SELECT * FROM manual_laps WHERE runId = :runId ORDER BY lapIndex")
+    suspend fun manualLaps(runId: Long): List<ManualLapEntity>
+
     @Query("SELECT * FROM runs WHERE state = 'FINISHED' ORDER BY finishedAtMillis DESC")
     fun finishedRuns(): Flow<List<RunEntity>>
 
@@ -67,6 +73,6 @@ interface RunDao {
     @Transaction
     suspend fun runWithPoints(runId: Long): RunWithPoints? {
         val run = run(runId) ?: return null
-        return RunWithPoints(run, points(runId))
+        return RunWithPoints(run, points(runId), manualLaps(runId))
     }
 }

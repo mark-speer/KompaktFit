@@ -52,7 +52,30 @@ data class TrackPointEntity(
     val cadenceRpm: Int?,
 )
 
+@Entity(
+    tableName = "manual_laps",
+    primaryKeys = ["runId", "lapIndex"],
+    foreignKeys = [
+        ForeignKey(
+            entity = RunEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["runId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("runId")],
+)
+data class ManualLapEntity(
+    val runId: Long,
+    val lapIndex: Int,
+    val timestampMillis: Long,
+    val elapsedMillis: Long,
+    val movingMillis: Long,
+    val distanceMeters: Double,
+)
+
 data class RunWithPoints(
     val run: RunEntity,
     val points: List<TrackPointEntity>,
+    val manualLaps: List<ManualLapEntity> = emptyList(),
 )

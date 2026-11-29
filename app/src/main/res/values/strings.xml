@@ -80,4 +80,9 @@
     <string name="restore_history">Restore FIT history</string>
     <string name="restore_result">Restored %1$d activities; %2$d already present; %3$d unreadable.</string>
     <string name="restore_explanation">KompaktFit can rebuild local history from FIT files in Documents/KompaktFit. This does not upload anything.</string>
+    <string name="wait_for_gps">Wait for a GPS fix?</string>
+    <string name="start_without_gps">GPS is not ready. Starting now may initially record time without reliable distance or route data.</string>
+    <string name="start_anyway">Start anyway</string>
+    <string name="keep_waiting">Keep waiting</string>
+    <string name="lap">Lap</string>
 </resources>

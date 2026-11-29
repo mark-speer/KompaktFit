@@ -49,6 +49,9 @@ class FitExporter(private val context: Context) {
     fun writeFitFile(output: File, data: RunWithPoints) {
         val run = data.run
         val points = data.points
+        val laps = data.manualLaps.let {
+            if (it.isEmpty()) SplitCalculator.calculate(points) else SplitCalculator.calculateManual(points, it)
+        }
         val encoder = FileEncoder(output)
         val activityType = ActivityType.fromStored(run.activityType)
         try {
@@ -91,7 +94,7 @@ class FitExporter(private val context: Context) {
                 )
             }
 
-            SplitCalculator.calculate(points).forEachIndexed { index, split ->
+            laps.forEachIndexed { index, split ->
                 encoder.write(
                     LapMesg().apply {
                         setMessageIndex(index)
@@ -149,7 +152,7 @@ class FitExporter(private val context: Context) {
                     run.maxHeartRate?.let { setMaxHeartRate(it.toShort()) }
                     run.averageCadence?.let { setAvgCadence(it.toShort()) }
                     points.mapNotNull { it.cadenceRpm }.maxOrNull()?.let { setMaxCadence(it.toShort()) }
-                    setNumLaps(SplitCalculator.calculate(points).size)
+                    setNumLaps(laps.size)
                     setFirstLapIndex(0)
                 },
             )

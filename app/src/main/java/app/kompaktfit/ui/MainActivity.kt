@@ -19,6 +19,8 @@ import app.kompaktfit.KompaktFitApplication
 import app.kompaktfit.R
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.domain.ActivityType
+import app.kompaktfit.domain.GpsReadinessState
+import app.kompaktfit.tracking.GpsReadinessMonitor
 import app.kompaktfit.domain.RunState
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.tracking.RunTrackingService
@@ -36,6 +38,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingBluetooth = false
     private var lastExportedRunId: Long? = null
     private var recoveryShown = false
+    private val gpsReadiness by lazy { GpsReadinessMonitor(this) }
+    private var readinessState = GpsReadinessState(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -65,11 +69,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         bindButtons()
         observeTracking()
+        observeGpsReadiness()
     }
 
     override fun onResume() {
         super.onResume()
+        gpsReadiness.start()
         checkRecovery()
+    }
+
+    override fun onPause() {
+        gpsReadiness.stop()
+        super.onPause()
     }
 
     private fun bindButtons() {
@@ -78,6 +89,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.startButton).setOnClickListener { requestStart() }
         findViewById<Button>(R.id.pauseButton).setOnClickListener {
             sendServiceAction(RunTrackingService.ACTION_PAUSE)
+        }
+        findViewById<Button>(R.id.lapButton).setOnClickListener {
+            sendServiceAction(RunTrackingService.ACTION_LAP)
         }
         findViewById<Button>(R.id.resumeButton).setOnClickListener {
             sendServiceAction(RunTrackingService.ACTION_RESUME)
@@ -104,6 +118,25 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     lastExportedRunId = runId
                     exportFinishedRun(runId)
+                }
+
+            }
+        }
+    }
+
+    private fun observeGpsReadiness() {
+        lifecycleScope.launch {
+            gpsReadiness.state.collectLatest { state ->
+                readinessState = state
+                if (TrackingState.snapshot.value.state?.isActive != true) {
+                    val detail = when {
+                        !state.ready && state.accuracyMeters != null ->
+                            "GPS accuracy ${state.accuracyMeters.toInt()} m; waiting for a current fix"
+                        state.ready ->
+                            "GPS ready · ${state.accuracyMeters?.toInt()} m · ${state.satellitesInUse} sats"
+                        else -> "GPS: acquiring fix"
+                    }
+                    findViewById<TextView>(R.id.sensorValue).text = detail
                 }
             }
         }
@@ -152,6 +185,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.activityButton).visibility = if (active) View.GONE else View.VISIBLE
         findViewById<View>(R.id.pauseButton).visibility =
             if (state == RunState.RUNNING) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.lapButton).visibility =
+            if (state == RunState.RUNNING) View.VISIBLE else View.GONE
         findViewById<View>(R.id.resumeButton).visibility =
             if (state == RunState.PAUSED || state == RunState.AUTO_PAUSED) View.VISIBLE else View.GONE
         findViewById<View>(R.id.finishButton).visibility = if (active) View.VISIBLE else View.GONE
@@ -171,7 +206,16 @@ class MainActivity : AppCompatActivity() {
             pendingStart = true
             permissionLauncher.launch(required.toTypedArray())
         } else {
-            startRun()
+            if (readinessState.ready) {
+                startRun()
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.wait_for_gps)
+                    .setMessage(R.string.start_without_gps)
+                    .setPositiveButton(R.string.start_anyway) { _, _ -> startRun() }
+                    .setNegativeButton(R.string.keep_waiting, null)
+                    .show()
+            }
         }
     }
 

@@ -21,6 +21,7 @@ import app.kompaktfit.KompaktFitApplication
 import app.kompaktfit.R
 import app.kompaktfit.data.RunEntity
 import app.kompaktfit.data.TrackPointEntity
+import app.kompaktfit.data.ManualLapEntity
 import app.kompaktfit.domain.AutoPauseTracker
 import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.RunAction
@@ -76,6 +77,7 @@ class RunTrackingService : Service() {
             ACTION_CONTINUE -> serviceScope.launch { continueRun() }
             ACTION_PAUSE -> serviceScope.launch { pauseRun(false) }
             ACTION_RESUME -> serviceScope.launch { resumeRun(false) }
+            ACTION_LAP -> serviceScope.launch { markLap() }
             ACTION_FINISH -> serviceScope.launch { finishRun() }
             ACTION_DISCARD -> serviceScope.launch { discardRun() }
         }
@@ -197,6 +199,24 @@ class RunTrackingService : Service() {
         segmentStartedElapsedRealtime = SystemClock.elapsedRealtime()
         autoPause.reset()
         updateRunCheckpoint()
+        publish()
+    }
+
+    private suspend fun markLap() {
+        val runId = currentRunId ?: return
+        if (state != RunState.RUNNING) return
+        updateTimes()
+        val lapIndex = applicationData.database.runDao().manualLaps(runId).size + 1
+        applicationData.database.runDao().insertManualLap(
+            ManualLapEntity(
+                runId = runId,
+                lapIndex = lapIndex,
+                timestampMillis = System.currentTimeMillis(),
+                elapsedMillis = elapsedMillis,
+                movingMillis = movingMillis,
+                distanceMeters = distanceMeters,
+            ),
+        )
         publish()
     }
 
@@ -574,6 +594,7 @@ class RunTrackingService : Service() {
         const val ACTION_CONTINUE = "app.kompaktfit.action.CONTINUE"
         const val ACTION_PAUSE = "app.kompaktfit.action.PAUSE"
         const val ACTION_RESUME = "app.kompaktfit.action.RESUME"
+        const val ACTION_LAP = "app.kompaktfit.action.LAP"
         const val ACTION_FINISH = "app.kompaktfit.action.FINISH"
         const val ACTION_DISCARD = "app.kompaktfit.action.DISCARD"
         private const val CHANNEL_ID = "run_tracking"

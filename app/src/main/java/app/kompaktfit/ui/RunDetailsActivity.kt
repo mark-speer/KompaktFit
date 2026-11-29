@@ -16,6 +16,7 @@ import app.kompaktfit.domain.ActivityAnalysis
 import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.RunMath
 import app.kompaktfit.fit.RunSplit
+import app.kompaktfit.fit.SplitCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,7 +75,12 @@ class RunDetailsActivity : AppCompatActivity() {
                 )
             renderOverview(analysis, data.run.distanceMeters / unitMeters, unitName, elevationScale, elevationUnit)
             renderCharts(analysis, unitName)
-            renderSplits(analysis.splits, unitMeters, unitName)
+            val shownSplits = if (data.manualLaps.isEmpty()) {
+                analysis.splits
+            } else {
+                SplitCalculator.calculateManual(data.points, data.manualLaps)
+            }
+            renderSplits(shownSplits, unitMeters, unitName)
         }
     }
 

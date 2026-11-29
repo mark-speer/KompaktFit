@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [RunEntity::class, TrackPointEntity::class],
-    version = 2,
+    entities = [RunEntity::class, TrackPointEntity::class, ManualLapEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,13 +20,33 @@ abstract class AppDatabase : RoomDatabase() {
             context.applicationContext,
             AppDatabase::class.java,
             "kompakt-fit.db",
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE runs ADD COLUMN activityType TEXT NOT NULL DEFAULT 'ROAD_RUN'",
                 )
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS manual_laps (
+                        runId INTEGER NOT NULL,
+                        lapIndex INTEGER NOT NULL,
+                        timestampMillis INTEGER NOT NULL,
+                        elapsedMillis INTEGER NOT NULL,
+                        movingMillis INTEGER NOT NULL,
+                        distanceMeters REAL NOT NULL,
+                        PRIMARY KEY(runId, lapIndex),
+                        FOREIGN KEY(runId) REFERENCES runs(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_laps_runId ON manual_laps(runId)")
             }
         }
     }
