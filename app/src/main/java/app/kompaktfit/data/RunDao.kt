@@ -49,6 +49,9 @@ interface RunDao {
     @Query("SELECT * FROM runs WHERE state = 'FINISHED' ORDER BY finishedAtMillis DESC")
     fun finishedRuns(): Flow<List<RunEntity>>
 
+    @Query("SELECT * FROM runs WHERE state = 'FINISHED' ORDER BY startedAtMillis")
+    suspend fun completedRuns(): List<RunEntity>
+
     @Query("SELECT * FROM track_points WHERE runId = :runId ORDER BY sequence")
     suspend fun points(runId: Long): List<TrackPointEntity>
 
@@ -75,4 +78,5 @@ interface RunDao {
         val run = run(runId) ?: return null
         return RunWithPoints(run, points(runId), manualLaps(runId))
     }
+
 }

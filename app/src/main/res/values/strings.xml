@@ -85,4 +85,10 @@
     <string name="start_anyway">Start anyway</string>
     <string name="keep_waiting">Keep waiting</string>
     <string name="lap">Lap</string>
+    <string name="create_backup">Create backup</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="backup_created">Backed up %1$d activities and %2$d points as %3$s.</string>
+    <string name="backup_restored">Restored %1$d activities; %2$d duplicates skipped from %3$d in backup.</string>
+    <string name="backup_failed">Backup operation failed: %1$s</string>
+    <string name="backup_after_finish_failed">Activity saved, but automatic backup failed: %1$s</string>
 </resources>

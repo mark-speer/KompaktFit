@@ -21,6 +21,8 @@ import app.kompaktfit.domain.RunMath
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.fit.FitHistoryRestorer
+import app.kompaktfit.backup.PortableBackup
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -32,6 +34,11 @@ import java.util.Locale
 
 class HistoryActivity : AppCompatActivity() {
     private val app by lazy { application as KompaktFitApplication }
+    private val restoreBackup = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) restorePortableBackup(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +46,10 @@ class HistoryActivity : AppCompatActivity() {
         val list = findViewById<RecyclerView>(R.id.historyList)
         val empty = findViewById<TextView>(R.id.emptyHistory)
         findViewById<Button>(R.id.restoreHistoryButton).setOnClickListener { restoreFitHistory() }
+        findViewById<Button>(R.id.createBackupButton).setOnClickListener { createPortableBackup() }
+        findViewById<Button>(R.id.restoreBackupButton).setOnClickListener {
+            restoreBackup.launch(arrayOf("application/zip", "application/octet-stream"))
+        }
         list.layoutManager = LinearLayoutManager(this)
         val adapter = RunAdapter(
             metricUnits = app.preferences.metricUnits,
@@ -55,6 +66,42 @@ class HistoryActivity : AppCompatActivity() {
                 adapter.submit(runs)
                 empty.visibility = if (runs.isEmpty()) View.VISIBLE else View.GONE
                 list.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+    }
+
+    private fun createPortableBackup() {
+        lifecycleScope.launch {
+            try {
+                val result = PortableBackup(this@HistoryActivity, app.database).export()
+                showToast(
+                    getString(
+                        R.string.backup_created,
+                        result.activityCount,
+                        result.pointCount,
+                        result.displayName,
+                    ),
+                )
+            } catch (exception: Exception) {
+                showToast(getString(R.string.backup_failed, exception.message ?: "unknown error"))
+            }
+        }
+    }
+
+    private fun restorePortableBackup(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            try {
+                val result = PortableBackup(this@HistoryActivity, app.database).restore(uri)
+                showToast(
+                    getString(
+                        R.string.backup_restored,
+                        result.restored,
+                        result.skipped,
+                        result.activityCount,
+                    ),
+                )
+            } catch (exception: Exception) {
+                showToast(getString(R.string.backup_failed, exception.message ?: "unknown error"))
             }
         }
     }

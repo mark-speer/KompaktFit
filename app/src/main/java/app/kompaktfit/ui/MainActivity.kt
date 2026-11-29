@@ -21,6 +21,7 @@ import app.kompaktfit.domain.RunMath
 import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.GpsReadinessState
 import app.kompaktfit.tracking.GpsReadinessMonitor
+import app.kompaktfit.backup.PortableBackup
 import app.kompaktfit.domain.RunState
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.tracking.RunTrackingService
@@ -288,10 +289,20 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 TrackingState.update(TrackingSnapshot())
+                backupAfterFinish()
                 showToast(getString(R.string.export_success) + " " + getString(R.string.fit_folder))
             } catch (exception: Exception) {
                 showToast(getString(R.string.export_failed, exception.message ?: "unknown error"))
             }
+
+        }
+    }
+
+    private suspend fun backupAfterFinish() {
+        try {
+            PortableBackup(this, app.database).export()
+        } catch (exception: Exception) {
+            showToast(getString(R.string.backup_after_finish_failed, exception.message ?: "unknown error"))
         }
     }
 

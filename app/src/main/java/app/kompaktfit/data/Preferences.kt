@@ -23,10 +23,32 @@ class AppPreferences(context: Context) {
         get() = ActivityType.fromStored(preferences.getString(KEY_ACTIVITY_TYPE, null))
         set(value) = preferences.edit { putString(KEY_ACTIVITY_TYPE, value.name) }
 
+    fun snapshot(): BackupSettings = BackupSettings(
+        metricUnits = metricUnits,
+        autoPause = autoPause,
+        activityType = activityType.name,
+        heartRateDeviceAddress = heartRateDeviceAddress,
+    )
+
+    fun restore(settings: BackupSettings) {
+        metricUnits = settings.metricUnits
+        autoPause = settings.autoPause
+        activityType = ActivityType.fromStored(settings.activityType)
+        heartRateDeviceAddress = settings.heartRateDeviceAddress
+    }
+
     private companion object {
         const val KEY_METRIC_UNITS = "metric_units"
         const val KEY_AUTO_PAUSE = "auto_pause"
         const val KEY_HEART_RATE_DEVICE = "heart_rate_device"
         const val KEY_ACTIVITY_TYPE = "activity_type"
     }
+
 }
+
+data class BackupSettings(
+    val metricUnits: Boolean,
+    val autoPause: Boolean,
+    val activityType: String,
+    val heartRateDeviceAddress: String?,
+)

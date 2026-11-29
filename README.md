@@ -14,6 +14,9 @@ The app does not use Google Play services, analytics, accounts, or Strava OAuth.
 - Room-backed recovery and local run history.
 - Re-export and deletion of completed runs.
 - Automatic/history-button recovery of existing app history from FIT files in `Documents/KompaktFit`.
+- Versioned ZIP backups in `Documents/KompaktFit/Backups`, with validated transactional restore from the Android file picker.
+
+Backups contain `manifest.json` and `history.json` with finished activities, GPS points, manual laps, and preferences. Restore validates counts and activity state before importing, and uses fresh local IDs to avoid overwriting existing history.
 - Online OpenStreetMap basemap for completed runs and low-redraw route thumbnails in history.
 - Per-activity analysis with pace/speed, elevation, and heart-rate charts.
 - Overview metrics, GPS quality, pause time, elevation gain/loss, and detailed splits.
