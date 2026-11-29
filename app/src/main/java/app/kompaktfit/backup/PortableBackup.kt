@@ -14,6 +14,7 @@ import app.kompaktfit.data.TrackPointEntity
 import app.kompaktfit.data.AppPreferences
 import app.kompaktfit.data.BackupSettings
 import androidx.room.withTransaction
+import androidx.documentfile.provider.DocumentFile
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,6 +83,23 @@ class PortableBackup(
         val displayName = "KompaktFit_backup_${
             SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date(manifest.createdAtMillis))
         }.zip"
+        val selectedUri = AppPreferences(context).fitFolderUri
+        if (selectedUri != null) {
+            val root = DocumentFile.fromTreeUri(context, selectedUri)
+                ?: throw IOException("The selected FIT folder is unavailable")
+            val backups = root.findFile(BACKUP_DIRECTORY)
+                ?: root.createDirectory(BACKUP_DIRECTORY)
+                ?: throw IOException("Could not create the Backups folder")
+            val document = backups.createFile("application/zip", displayName)
+                ?: throw IOException("Could not create the backup file")
+            context.contentResolver.openOutputStream(document.uri, "wt")?.use { output ->
+                ZipOutputStream(output).use { zip ->
+                    writeEntry(zip, MANIFEST_ENTRY, gson.toJson(manifest).toByteArray())
+                    writeEntry(zip, HISTORY_ENTRY, gson.toJson(history).toByteArray())
+                }
+            } ?: throw IOException("Could not open the backup file")
+            return@withContext BackupExportResult(document.uri, displayName, activities.size, pointCount)
+        }
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
@@ -213,5 +231,6 @@ class PortableBackup(
         private const val MANIFEST_ENTRY = "manifest.json"
         private const val HISTORY_ENTRY = "history.json"
         private const val MAX_ENTRY_BYTES = 64L * 1024L * 1024L
+        private const val BACKUP_DIRECTORY = "Backups"
     }
 }

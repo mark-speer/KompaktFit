@@ -3,6 +3,7 @@ package app.kompaktfit.data
 import android.content.Context
 import androidx.core.content.edit
 import app.kompaktfit.domain.ActivityType
+import android.net.Uri
 
 class AppPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("kompakt_fit", Context.MODE_PRIVATE)
@@ -23,6 +24,10 @@ class AppPreferences(context: Context) {
         get() = ActivityType.fromStored(preferences.getString(KEY_ACTIVITY_TYPE, null))
         set(value) = preferences.edit { putString(KEY_ACTIVITY_TYPE, value.name) }
 
+    var fitFolderUri: Uri?
+        get() = preferences.getString(KEY_FIT_FOLDER, null)?.let(Uri::parse)
+        set(value) = preferences.edit { putString(KEY_FIT_FOLDER, value?.toString()) }
+
     fun snapshot(): BackupSettings = BackupSettings(
         metricUnits = metricUnits,
         autoPause = autoPause,
@@ -42,6 +47,7 @@ class AppPreferences(context: Context) {
         const val KEY_AUTO_PAUSE = "auto_pause"
         const val KEY_HEART_RATE_DEVICE = "heart_rate_device"
         const val KEY_ACTIVITY_TYPE = "activity_type"
+        const val KEY_FIT_FOLDER = "fit_folder"
     }
 
 }

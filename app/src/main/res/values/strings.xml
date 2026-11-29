@@ -92,6 +92,10 @@
     <string name="backup_failed">Backup operation failed: %1$s</string>
     <string name="backup_after_finish_failed">Activity saved, but automatic backup failed: %1$s</string>
     <string name="select_fit_files">Select FIT files manually</string>
+    <string name="default_fit_file_location">Default FIT file location</string>
+    <string name="default_documents_folder">Documents/KompaktFit</string>
+    <string name="fit_folder_selected">FIT files will use %1$s</string>
+    <string name="fit_folder_failed">Could not retain access to that folder: %1$s</string>
     <string name="dashboard">Dashboard</string>
     <string name="totals">Totals</string>
     <string name="personal_records">Records</string>

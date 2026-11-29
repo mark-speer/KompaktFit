@@ -23,6 +23,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.documentfile.provider.DocumentFile
+import app.kompaktfit.data.AppPreferences
 
 data class FitExportResult(
     val displayName: String,
@@ -162,6 +164,20 @@ class FitExporter(private val context: Context) {
     }
 
     private fun exportToDocuments(file: File, displayName: String): FitExportResult {
+        val selectedUri = AppPreferences(context).fitFolderUri
+        if (selectedUri != null) {
+            val folder = DocumentFile.fromTreeUri(context, selectedUri)
+                ?: throw IOException("The selected FIT folder is unavailable")
+            if (!folder.canWrite()) throw IOException("The selected FIT folder is not writable")
+            val target = folder.findFile(displayName)
+                ?: folder.createFile("application/octet-stream", displayName)
+                ?: throw IOException("Could not create the FIT file in the selected folder")
+            context.contentResolver.openOutputStream(target.uri, "wt")?.use { output ->
+                file.inputStream().use { it.copyTo(output) }
+                output.flush()
+            } ?: throw IOException("Could not open the selected FIT file")
+            return FitExportResult(displayName, target.uri)
+        }
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)

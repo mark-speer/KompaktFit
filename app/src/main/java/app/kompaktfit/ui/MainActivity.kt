@@ -22,6 +22,7 @@ import app.kompaktfit.domain.ActivityType
 import app.kompaktfit.domain.GpsReadinessState
 import app.kompaktfit.tracking.GpsReadinessMonitor
 import app.kompaktfit.backup.PortableBackup
+import android.net.Uri
 import app.kompaktfit.domain.RunState
 import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.tracking.RunTrackingService
@@ -41,6 +42,21 @@ class MainActivity : AppCompatActivity() {
     private var recoveryShown = false
     private val gpsReadiness by lazy { GpsReadinessMonitor(this) }
     private var readinessState = GpsReadinessState(false)
+    private val selectFitFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, flags)
+                app.preferences.fitFolderUri = uri
+                render(TrackingState.snapshot.value)
+                showToast(getString(R.string.fit_folder_selected, readableUri(uri)))
+            } catch (exception: Exception) {
+                showToast(getString(R.string.fit_folder_failed, exception.message ?: "unavailable"))
+            }
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -183,6 +199,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.sensorValue).text =
             "GPS: $gpsDetail · HR: ${snapshot.heartRateBpm?.toString() ?: "—"} · " +
                 "CAD: ${snapshot.cadenceRpm?.toString() ?: "—"}"
+        findViewById<TextView>(R.id.exportLocation).text =
+            "FIT files: " + (readableUri(app.preferences.fitFolderUri) ?: "Documents/KompaktFit")
 
         val active = state?.isActive == true
         findViewById<View>(R.id.startButton).visibility = if (active) View.GONE else View.VISIBLE
@@ -326,6 +344,8 @@ class MainActivity : AppCompatActivity() {
             getString(if (app.preferences.metricUnits) R.string.use_imperial else R.string.use_metric),
             getString(if (app.preferences.autoPause) R.string.disable_auto_pause else R.string.enable_auto_pause),
             getString(R.string.connect_sensor),
+            getString(R.string.default_fit_file_location) +
+                ": " + (readableUri(app.preferences.fitFolderUri) ?: getString(R.string.default_documents_folder)),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -337,6 +357,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     1 -> app.preferences.autoPause = !app.preferences.autoPause
                     2 -> requestSensorScan()
+                    3 -> selectFitFolder.launch(app.preferences.fitFolderUri)
                 }
             }
             .show()
@@ -396,6 +417,10 @@ class MainActivity : AppCompatActivity() {
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
+
+    private fun readableUri(uri: Uri?): String? = uri?.lastPathSegment
+        ?.substringAfter(':', uri.lastPathSegment ?: "")
+        ?.let { "/$it" }
 
     private companion object {
         const val SENSOR_SCAN_MILLIS = 8_000L

@@ -52,6 +52,7 @@ Verify:
 - Re-export; confirm the run uses the same deterministic file rather than producing duplicates.
 - Delete the run and confirm its database row and export are removed.
 - Verify failed exports show an explicit error and remain retryable from history.
+- Select `Documents/kompaktfit` in **Settings > Default FIT file location**, then verify export, restore, backup, and deletion use that same SAF tree after app restart.
 
 ### Route map
 

@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.documentfile.provider.DocumentFile
 
 class HistoryActivity : AppCompatActivity() {
     private val app by lazy { application as KompaktFitApplication }
@@ -39,9 +40,7 @@ class HistoryActivity : AppCompatActivity() {
     ) { uri ->
         if (uri != null) restorePortableBackup(uri)
     }
-    private val selectLegacyFits = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
+    private val selectLegacyFits = registerForActivityResult(OpenMultipleDocumentsAt()) { uris ->
         if (uris.isNotEmpty()) {
             lifecycleScope.launch {
                 val result = FitHistoryRestorer(this@HistoryActivity, app.database).restore(uris)
@@ -65,7 +64,10 @@ class HistoryActivity : AppCompatActivity() {
         val empty = findViewById<TextView>(R.id.emptyHistory)
         findViewById<Button>(R.id.restoreHistoryButton).setOnClickListener { restoreFitHistory() }
         findViewById<Button>(R.id.selectFitButton).setOnClickListener {
-            selectLegacyFits.launch(arrayOf("application/octet-stream", "application/fit", "*/*"))
+            selectLegacyFits.launch(
+                arrayOf("application/octet-stream", "application/fit", "*/*") to
+                    app.preferences.fitFolderUri,
+            )
         }
         findViewById<Button>(R.id.createBackupButton).setOnClickListener { createPortableBackup() }
         findViewById<Button>(R.id.restoreBackupButton).setOnClickListener {
@@ -194,6 +196,10 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun deleteExport(displayName: String) {
+        app.preferences.fitFolderUri?.let { treeUri ->
+            DocumentFile.fromTreeUri(this, treeUri)?.findFile(displayName)?.delete()
+            return
+        }
         val resolver = contentResolver
         resolver.query(
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),

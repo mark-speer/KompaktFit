@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import app.kompaktfit.data.AppPreferences
 
 data class RestoreResult(
     val restored: Int,
@@ -22,6 +24,10 @@ class FitHistoryRestorer(
     private val database: AppDatabase,
 ) {
     suspend fun restore(): RestoreResult = withContext(Dispatchers.IO) {
+        val selectedFolder = AppPreferences(context).fitFolderUri
+        if (selectedFolder != null) {
+            return@withContext restoreSelectedTree(selectedFolder)
+        }
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val reader = FitArchiveReader()
         var restored = 0
@@ -74,6 +80,33 @@ class FitHistoryRestorer(
             }
         }
         RestoreResult(restored, skipped, failed, discovered)
+    }
+
+    private suspend fun restoreSelectedTree(folderUri: Uri): RestoreResult {
+        val folder = DocumentFile.fromTreeUri(context, folderUri)
+            ?: return RestoreResult(0, 0, 1, 0)
+        val files = folder.listFiles().filter { it.isFile && it.name?.endsWith(".fit", true) == true }
+        val reader = FitArchiveReader()
+        var restored = 0
+        var skipped = 0
+        var failed = 0
+        files.forEach { file ->
+            try {
+                val stream = context.contentResolver.openInputStream(file.uri)
+                    ?: throw IOException("Could not read ${file.name}")
+                val imported = stream.use { reader.read(it, file.name ?: "activity.fit") }
+                    ?: throw IOException("${file.name} is not a valid activity FIT")
+                if (database.runDao().runAtStartTime(imported.run.startedAtMillis) != null) {
+                    skipped++
+                } else {
+                    database.runDao().restoreRun(imported.run, imported.points)
+                    restored++
+                }
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        return RestoreResult(restored, skipped, failed, files.size)
     }
 
     suspend fun restore(uris: List<Uri>): RestoreResult = withContext(Dispatchers.IO) {
