@@ -50,6 +50,44 @@ app\build\outputs\apk\debug\app-debug.apk
 
 The Gradle project intentionally contains no signing keys.
 
+### Update-compatible builds
+
+Use the dedicated update build for Kompakt installations:
+
+```powershell
+.\gradlew.bat assembleUpdate
+```
+
+This produces:
+
+```text
+app\build\outputs\apk\update\app-update.apk
+```
+
+The update APK uses the same application ID and signing certificate as the previous local KompaktFit builds. Its Gradle `versionCode` must always increase. Install it with **Install/Update** in Mudita Center, or:
+
+```powershell
+.\tools\install-update.ps1
+```
+
+Do not uninstall first. Android preserves Room data, settings, and persisted folder permissions when the package name and certificate match.
+
+If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, `INSTALL_FAILED_VERSION_DOWNGRADE`, or a signature error:
+
+1. Do not continue uninstalling.
+2. Create a portable backup from Run history.
+3. Copy the backup and FIT folder to the computer.
+4. Compare the existing and new signer certificates.
+5. Uninstall only as a last resort after confirming the backup.
+
+The current compatibility certificate fingerprint is:
+
+```text
+SHA-256: 165f68f6f21b6398cea7ae6ab65aa6fced74094dcc1e0313b024888c97e854b2
+```
+
+That fingerprint depends on the local Android debug keystore. Keep this keystore backed up securely if continuing to distribute personal builds, and never commit it to Git. A new independent production key can only become the upgrade key after an Android-unavoidable one-time uninstall/migration.
+
 ## Install on Mudita Kompakt
 
 Mudita supports sideloading with Mudita Center:

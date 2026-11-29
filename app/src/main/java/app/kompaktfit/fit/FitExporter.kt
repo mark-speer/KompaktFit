@@ -169,9 +169,21 @@ class FitExporter(private val context: Context) {
             val folder = DocumentFile.fromTreeUri(context, selectedUri)
                 ?: throw IOException("The selected FIT folder is unavailable")
             if (!folder.canWrite()) throw IOException("The selected FIT folder is not writable")
-            val target = folder.findFile(displayName)
-                ?: folder.createFile("application/octet-stream", displayName)
+            val existing = folder.findFile(displayName)
+            val target = existing ?: folder.createFile("application/octet-stream", displayName)
                 ?: throw IOException("Could not create the FIT file in the selected folder")
+            if (existing != null) {
+                val backupFolder = folder.findFile("KompaktFit Re-export Backup")
+                    ?: folder.createDirectory("KompaktFit Re-export Backup")
+                if (backupFolder != null && backupFolder.findFile(displayName) == null) {
+                    val previous = context.contentResolver.openInputStream(existing.uri)?.use { it.readBytes() }
+                    if (previous != null) {
+                        backupFolder.createFile("application/octet-stream", displayName)?.let { copy ->
+                            context.contentResolver.openOutputStream(copy.uri, "w")?.use { it.write(previous) }
+                        }
+                    }
+                }
+            }
             context.contentResolver.openOutputStream(target.uri, "wt")?.use { output ->
                 file.inputStream().use { it.copyTo(output) }
                 output.flush()

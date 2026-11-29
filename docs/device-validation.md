@@ -2,6 +2,16 @@
 
 KompaktFit is built for MuditaOS K 2.0.0 and Mudita's AOSP-12 platform baseline. The exact installed Android API, ABI, sensor behavior, and runtime policies must be captured from the physical phone.
 
+## Update installation
+
+Before every update:
+
+- Confirm the APK version code is greater than the installed version.
+- Verify the update signer has SHA-256 `165f68f6f21b6398cea7ae6ab65aa6fced74094dcc1e0313b024888c97e854b2`.
+- Create a portable backup.
+- Install with `adb install -r` or the Mudita Center update path; never uninstall first.
+- Confirm run history, settings, selected FIT folder, and permissions survive the update.
+
 ## Read-only platform probe
 
 Connect the Kompakt with USB debugging authorized, then run:

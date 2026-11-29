@@ -62,17 +62,12 @@ class HistoryActivity : AppCompatActivity() {
         setContentView(R.layout.activity_history)
         val list = findViewById<RecyclerView>(R.id.historyList)
         val empty = findViewById<TextView>(R.id.emptyHistory)
-        findViewById<Button>(R.id.restoreHistoryButton).setOnClickListener { restoreFitHistory() }
-        findViewById<Button>(R.id.selectFitButton).setOnClickListener {
-            selectLegacyFits.launch(
-                arrayOf("application/octet-stream", "application/fit", "*/*") to
-                    app.preferences.fitFolderUri,
-            )
-        }
+        findViewById<Button>(R.id.fitManagementButton).setOnClickListener { showFitManagement() }
         findViewById<Button>(R.id.createBackupButton).setOnClickListener { createPortableBackup() }
         findViewById<Button>(R.id.restoreBackupButton).setOnClickListener {
             restoreBackup.launch(arrayOf("application/zip", "application/octet-stream"))
         }
+
         list.layoutManager = LinearLayoutManager(this)
         val adapter = RunAdapter(
             metricUnits = app.preferences.metricUnits,
@@ -83,7 +78,6 @@ class HistoryActivity : AppCompatActivity() {
             onDelete = ::confirmDelete,
         )
         list.adapter = adapter
-        restoreFitHistory(false)
         lifecycleScope.launch {
             app.database.runDao().finishedRuns().collectLatest { runs ->
                 adapter.submit(runs)
@@ -91,6 +85,28 @@ class HistoryActivity : AppCompatActivity() {
                 list.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
             }
         }
+    }
+
+    private fun showFitManagement() {
+        val actions = arrayOf(
+            getString(R.string.restore_history),
+            getString(R.string.select_fit_files),
+            getString(R.string.rebuild_fit_files),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.fit_file_management)
+            .setItems(actions) { _, index ->
+                when (index) {
+                    0 -> restoreFitHistory()
+                    1 -> selectLegacyFits.launch(
+                        arrayOf("application/octet-stream", "application/fit", "*/*") to
+                            app.preferences.fitFolderUri,
+                    )
+                    2 -> rebuildFitFiles()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun createPortableBackup() {
@@ -109,6 +125,35 @@ class HistoryActivity : AppCompatActivity() {
                 showToast(getString(R.string.backup_failed, exception.message ?: "unknown error"))
             }
         }
+    }
+
+    private fun rebuildFitFiles() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.rebuild_fit_files)
+            .setMessage(R.string.rebuild_fit_explanation)
+            .setPositiveButton(R.string.rebuild_fit_files) { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        val runs = withContext(Dispatchers.IO) {
+                            app.database.runDao().completedRuns().mapNotNull {
+                                app.database.runDao().runWithPoints(it.id)
+                            }
+                        }
+                        var rebuilt = 0
+                        for (data in runs) {
+                            withContext(Dispatchers.IO) {
+                                FitExporter(this@HistoryActivity).export(data)
+                            }
+                            rebuilt++
+                        }
+                        showToast(getString(R.string.fit_files_rebuilt, rebuilt))
+                    } catch (exception: Exception) {
+                        showToast(getString(R.string.export_failed, exception.message ?: "unknown error"))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun restorePortableBackup(uri: android.net.Uri) {
@@ -189,33 +234,8 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun deleteRun(run: RunEntity) {
         lifecycleScope.launch(Dispatchers.IO) {
-            run.exportDisplayName?.let(::deleteExport)
             app.database.runDao().deleteRun(run)
             withContext(Dispatchers.Main) { showToast(getString(R.string.run_deleted)) }
-        }
-    }
-
-    private fun deleteExport(displayName: String) {
-        app.preferences.fitFolderUri?.let { treeUri ->
-            DocumentFile.fromTreeUri(this, treeUri)?.findFile(displayName)?.delete()
-            return
-        }
-        val resolver = contentResolver
-        resolver.query(
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-            arrayOf(MediaStore.MediaColumns._ID),
-            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-            arrayOf(displayName, "Documents/KompaktFit/"),
-            null,
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-            while (cursor.moveToNext()) {
-                val uri = android.content.ContentUris.withAppendedId(
-                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                    cursor.getLong(idColumn),
-                )
-                resolver.delete(uri, null, null)
-            }
         }
     }
 

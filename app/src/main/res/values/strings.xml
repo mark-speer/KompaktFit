@@ -58,7 +58,7 @@
     <string name="finish_without_points">At least one reliable GPS point is required to export a run.</string>
     <string name="run_details">Run details</string>
     <string name="delete_run_title">Delete this run?</string>
-    <string name="delete_run_message">The history entry and its KompaktFit export will be deleted.</string>
+    <string name="delete_run_message">Only the history entry will be removed. The FIT file and backups will be kept.</string>
     <string name="splits">Splits</string>
     <string name="route_map">Route map</string>
     <string name="route_preview">Route preview</string>
@@ -92,10 +92,14 @@
     <string name="backup_failed">Backup operation failed: %1$s</string>
     <string name="backup_after_finish_failed">Activity saved, but automatic backup failed: %1$s</string>
     <string name="select_fit_files">Select FIT files manually</string>
+    <string name="fit_file_management">FIT File Management</string>
     <string name="default_fit_file_location">Default FIT file location</string>
     <string name="default_documents_folder">Documents/KompaktFit</string>
     <string name="fit_folder_selected">FIT files will use %1$s</string>
     <string name="fit_folder_failed">Could not retain access to that folder: %1$s</string>
+    <string name="rebuild_fit_files">Rebuild FIT files</string>
+    <string name="rebuild_fit_explanation">Re-export every activity currently in history to the selected FIT folder. Existing files are preserved in a recovery folder before replacement.</string>
+    <string name="fit_files_rebuilt">Rebuilt %1$d FIT files.</string>
     <string name="dashboard">Dashboard</string>
     <string name="totals">Totals</string>
     <string name="personal_records">Records</string>

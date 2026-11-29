@@ -31,18 +31,11 @@
         android:overScrollMode="never" />
 
     <Button
-        android:id="@+id/restoreHistoryButton"
+        android:id="@+id/fitManagementButton"
         style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:text="@string/restore_history" />
-
-    <Button
-        android:id="@+id/selectFitButton"
-        style="@style/Widget.Material3.Button.TextButton"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="@string/select_fit_files" />
+        android:text="@string/fit_file_management" />
 
     <LinearLayout
         android:layout_width="match_parent"

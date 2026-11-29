@@ -85,6 +85,8 @@ class FitHistoryRestorer(
     private suspend fun restoreSelectedTree(folderUri: Uri): RestoreResult {
         val folder = DocumentFile.fromTreeUri(context, folderUri)
             ?: return RestoreResult(0, 0, 1, 0)
+        val preservation = folder.findFile("KompaktFit Import Backup")
+            ?: folder.createDirectory("KompaktFit Import Backup")
         val files = folder.listFiles().filter { it.isFile && it.name?.endsWith(".fit", true) == true }
         val reader = FitArchiveReader()
         var restored = 0
@@ -92,9 +94,16 @@ class FitHistoryRestorer(
         var failed = 0
         files.forEach { file ->
             try {
-                val stream = context.contentResolver.openInputStream(file.uri)
+                val bytes = context.contentResolver.openInputStream(file.uri)
                     ?: throw IOException("Could not read ${file.name}")
-                val imported = stream.use { reader.read(it, file.name ?: "activity.fit") }
+                val fileBytes = bytes.use { it.readBytes() }
+                val backupName = file.name ?: "activity.fit"
+                if (preservation != null && preservation.findFile(backupName) == null) {
+                    preservation.createFile("application/octet-stream", backupName)?.let { copy ->
+                        context.contentResolver.openOutputStream(copy.uri, "w")?.use { it.write(fileBytes) }
+                    } ?: throw IOException("Could not preserve $backupName before import")
+                }
+                val imported = reader.read(fileBytes.inputStream(), backupName)
                     ?: throw IOException("${file.name} is not a valid activity FIT")
                 if (database.runDao().runAtStartTime(imported.run.startedAtMillis) != null) {
                     skipped++
@@ -127,7 +136,9 @@ class FitHistoryRestorer(
                 } ?: "selected.fit"
                 val stream = context.contentResolver.openInputStream(uri)
                     ?: throw IOException("Could not read $name")
-                val imported = stream.use { reader.read(it, name) }
+                val bytes = stream.use { it.readBytes() }
+                preserveManualImport(name, bytes)
+                val imported = reader.read(bytes.inputStream(), name)
                     ?: throw IOException("$name is not a supported KompaktFit activity")
                 if (database.runDao().runAtStartTime(imported.run.startedAtMillis) != null) {
                     skipped++
@@ -140,5 +151,16 @@ class FitHistoryRestorer(
             }
         }
         RestoreResult(restored, skipped, failed, uris.size)
+    }
+
+    private fun preserveManualImport(name: String, bytes: ByteArray) {
+        val folderUri = AppPreferences(context).fitFolderUri ?: return
+        val folder = DocumentFile.fromTreeUri(context, folderUri) ?: return
+        val preservation = folder.findFile("KompaktFit Import Backup")
+            ?: folder.createDirectory("KompaktFit Import Backup")
+            ?: return
+        if (preservation.findFile(name) != null) return
+        val copy = preservation.createFile("application/octet-stream", name) ?: return
+        context.contentResolver.openOutputStream(copy.uri, "w")?.use { it.write(bytes) }
     }
 }
