@@ -37,6 +37,13 @@
         android:layout_height="48dp"
         android:text="@string/restore_history" />
 
+    <Button
+        android:id="@+id/selectFitButton"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="@string/select_fit_files" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

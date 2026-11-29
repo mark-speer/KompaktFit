@@ -195,6 +195,7 @@ class MainActivity : AppCompatActivity() {
             if (state == RunState.PAUSED || state == RunState.AUTO_PAUSED) View.VISIBLE else View.GONE
         findViewById<View>(R.id.finishButton).visibility = if (active) View.VISIBLE else View.GONE
         findViewById<View>(R.id.discardButton).visibility = if (active) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.dashboardButton).visibility = if (active) View.GONE else View.VISIBLE
     }
 
     private fun requestStart() {

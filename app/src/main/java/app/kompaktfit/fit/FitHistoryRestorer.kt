@@ -8,11 +8,13 @@ import app.kompaktfit.data.AppDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import android.net.Uri
 
 data class RestoreResult(
     val restored: Int,
     val skipped: Int,
     val failed: Int,
+    val discovered: Int,
 )
 
 class FitHistoryRestorer(
@@ -25,6 +27,7 @@ class FitHistoryRestorer(
         var restored = 0
         var skipped = 0
         var failed = 0
+        var discovered = 0
         context.contentResolver.query(
             collection,
             arrayOf(
@@ -42,10 +45,15 @@ class FitHistoryRestorer(
             while (cursor.moveToNext()) {
                 val displayName = cursor.getString(nameColumn)
                 val path = cursor.getString(pathColumn)
-                if (!path.trimEnd('/').endsWith("${Environment.DIRECTORY_DOCUMENTS}/KompaktFit")) {
+                val normalizedPath = path.replace('\\', '/').trimEnd('/').lowercase()
+                val recognizedFolder = normalizedPath ==
+                    "${Environment.DIRECTORY_DOCUMENTS}/KompaktFit".lowercase()
+                val recognizedName = displayName.startsWith("KompaktFit", ignoreCase = true)
+                if (!recognizedFolder && !recognizedName) {
                     continue
                 }
                 val uri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                discovered++
                 try {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: throw IOException("Could not read $displayName")
@@ -65,6 +73,39 @@ class FitHistoryRestorer(
                 }
             }
         }
-        RestoreResult(restored, skipped, failed)
+        RestoreResult(restored, skipped, failed, discovered)
+    }
+
+    suspend fun restore(uris: List<Uri>): RestoreResult = withContext(Dispatchers.IO) {
+        val reader = FitArchiveReader()
+        var restored = 0
+        var skipped = 0
+        var failed = 0
+        uris.forEach { uri ->
+            try {
+                val name = context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "selected.fit"
+                } ?: "selected.fit"
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("Could not read $name")
+                val imported = stream.use { reader.read(it, name) }
+                    ?: throw IOException("$name is not a supported KompaktFit activity")
+                if (database.runDao().runAtStartTime(imported.run.startedAtMillis) != null) {
+                    skipped++
+                } else {
+                    database.runDao().restoreRun(imported.run, imported.points)
+                    restored++
+                }
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        RestoreResult(restored, skipped, failed, uris.size)
     }
 }

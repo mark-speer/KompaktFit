@@ -176,6 +176,17 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/dashboardButton" />
+
+    <Button
+        android:id="@+id/dashboardButton"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="0dp"
+        android:layout_height="56dp"
+        android:layout_marginTop="8dp"
+        android:text="@string/dashboard"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/runControls" />
 
     <LinearLayout
@@ -195,16 +206,6 @@
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:text="@string/history" />
-
-        <Button
-            android:id="@+id/dashboardButton"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="0dp"
-            android:layout_height="52dp"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:text="@string/dashboard" />
 
         <Button
             android:id="@+id/settingsButton"

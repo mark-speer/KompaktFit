@@ -39,6 +39,24 @@ class HistoryActivity : AppCompatActivity() {
     ) { uri ->
         if (uri != null) restorePortableBackup(uri)
     }
+    private val selectLegacyFits = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            lifecycleScope.launch {
+                val result = FitHistoryRestorer(this@HistoryActivity, app.database).restore(uris)
+                showToast(
+                    getString(
+                        R.string.restore_result,
+                        result.restored,
+                        result.skipped,
+                        result.failed,
+                        result.discovered,
+                    ),
+                )
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +64,9 @@ class HistoryActivity : AppCompatActivity() {
         val list = findViewById<RecyclerView>(R.id.historyList)
         val empty = findViewById<TextView>(R.id.emptyHistory)
         findViewById<Button>(R.id.restoreHistoryButton).setOnClickListener { restoreFitHistory() }
+        findViewById<Button>(R.id.selectFitButton).setOnClickListener {
+            selectLegacyFits.launch(arrayOf("application/octet-stream", "application/fit", "*/*"))
+        }
         findViewById<Button>(R.id.createBackupButton).setOnClickListener { createPortableBackup() }
         findViewById<Button>(R.id.restoreBackupButton).setOnClickListener {
             restoreBackup.launch(arrayOf("application/zip", "application/octet-stream"))
@@ -117,6 +138,7 @@ class HistoryActivity : AppCompatActivity() {
                             result.restored,
                             result.skipped,
                             result.failed,
+                            result.discovered,
                         ),
                     )
                 }

@@ -78,7 +78,7 @@
     <string name="no_splits">No split data recorded.</string>
     <string name="open_route_map">Open route map</string>
     <string name="restore_history">Restore FIT history</string>
-    <string name="restore_result">Restored %1$d activities; %2$d already present; %3$d unreadable.</string>
+    <string name="restore_result">Restored %1$d activities; %2$d skipped; %3$d unreadable. Discovered %4$d FIT files.</string>
     <string name="restore_explanation">KompaktFit can rebuild local history from FIT files in Documents/KompaktFit. This does not upload anything.</string>
     <string name="wait_for_gps">Wait for a GPS fix?</string>
     <string name="start_without_gps">GPS is not ready. Starting now may initially record time without reliable distance or route data.</string>
@@ -91,6 +91,7 @@
     <string name="backup_restored">Restored %1$d activities; %2$d duplicates skipped from %3$d in backup.</string>
     <string name="backup_failed">Backup operation failed: %1$s</string>
     <string name="backup_after_finish_failed">Activity saved, but automatic backup failed: %1$s</string>
+    <string name="select_fit_files">Select FIT files manually</string>
     <string name="dashboard">Dashboard</string>
     <string name="totals">Totals</string>
     <string name="personal_records">Records</string>

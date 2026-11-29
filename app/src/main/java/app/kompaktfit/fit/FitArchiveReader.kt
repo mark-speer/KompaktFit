@@ -20,25 +20,19 @@ data class ImportedFit(
 
 class FitArchiveReader {
     fun read(input: InputStream, displayName: String): ImportedFit? {
-        val legacyCompatibleName = displayName
-            .substringBeforeLast('.', displayName)
-            .startsWith("KompaktFit", ignoreCase = true)
-        if (!legacyCompatibleName) return null
         val decoder = Decode()
         var session: SessionMesg? = null
-        var productName: String? = null
         val records = mutableListOf<RecordMesg>()
         val complete = decoder.read(input, object : MesgListener {
             override fun onMesg(mesg: Mesg) {
                 when (mesg.num) {
-                    MesgNum.FILE_ID -> productName = FileIdMesg(mesg).productName
+                    MesgNum.FILE_ID -> Unit
                     MesgNum.SESSION -> session = SessionMesg(mesg)
                     MesgNum.RECORD -> records += RecordMesg(mesg)
                 }
             }
         })
         if (!complete) throw IOException("FIT integrity check failed")
-        if (productName != null && !productName.equals(PRODUCT_NAME, ignoreCase = true)) return null
         val activity = session ?: return null
         val recordList = records
             .asSequence()
@@ -120,7 +114,6 @@ class FitArchiveReader {
         }
 
     private companion object {
-        const val PRODUCT_NAME = "KompaktFit"
         const val SEMICIRCLES_PER_DEGREE = 11_930_464.711
     }
 }
