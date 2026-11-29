@@ -20,6 +20,10 @@ data class ImportedFit(
 
 class FitArchiveReader {
     fun read(input: InputStream, displayName: String): ImportedFit? {
+        val legacyCompatibleName = displayName
+            .substringBeforeLast('.', displayName)
+            .startsWith("KompaktFit", ignoreCase = true)
+        if (!legacyCompatibleName) return null
         val decoder = Decode()
         var session: SessionMesg? = null
         var productName: String? = null
@@ -34,7 +38,7 @@ class FitArchiveReader {
             }
         })
         if (!complete) throw IOException("FIT integrity check failed")
-        if (productName != PRODUCT_NAME) return null
+        if (productName != null && !productName.equals(PRODUCT_NAME, ignoreCase = true)) return null
         val activity = session ?: return null
         val recordList = records
             .asSequence()
@@ -48,6 +52,8 @@ class FitArchiveReader {
             ?: recordList.last().timestampMillis
         val movingMillis = ((activity.totalTimerTime ?: 0f) * 1_000).toLong()
         val elapsedMillis = ((activity.totalElapsedTime ?: 0f) * 1_000).toLong()
+            .takeIf { it > 0L }
+            ?: (finishedAt - startedAt).coerceAtLeast(0)
         val points = recordList.mapIndexed { index, point ->
             val estimatedMoving = if (finishedAt > startedAt) {
                 (movingMillis * (point.timestampMillis - startedAt).toDouble() /

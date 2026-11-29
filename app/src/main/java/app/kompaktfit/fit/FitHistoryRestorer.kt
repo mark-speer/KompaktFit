@@ -27,15 +27,24 @@ class FitHistoryRestorer(
         var failed = 0
         context.contentResolver.query(
             collection,
-            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
-            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
-            arrayOf("${Environment.DIRECTORY_DOCUMENTS}/KompaktFit/", "KompaktFit_%.fit"),
+            arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+            ),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+            arrayOf("%.fit"),
             "${MediaStore.MediaColumns.DATE_ADDED} ASC",
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
             while (cursor.moveToNext()) {
                 val displayName = cursor.getString(nameColumn)
+                val path = cursor.getString(pathColumn)
+                if (!path.trimEnd('/').endsWith("${Environment.DIRECTORY_DOCUMENTS}/KompaktFit")) {
+                    continue
+                }
                 val uri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
                 try {
                     val stream = context.contentResolver.openInputStream(uri)

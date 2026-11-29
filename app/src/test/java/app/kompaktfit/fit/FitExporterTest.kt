@@ -14,6 +14,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import com.garmin.fit.SessionMesg
+import com.garmin.fit.FileEncoder
+import com.garmin.fit.FileIdMesg
+import com.garmin.fit.RecordMesg
+import java.util.Date
 
 class FitExporterTest {
     @get:Rule
@@ -21,7 +25,7 @@ class FitExporterTest {
 
     @Test
     fun generatedActivityHasValidFitIntegrityAndExpectedMessages() {
-        val output = temporaryFolder.newFile("run.fit")
+        val output = temporaryFolder.newFile("KompaktFit_run.fit")
         val run = RunEntity(
             id = 8,
             startedAtMillis = 1_700_000_000_000,
@@ -81,6 +85,58 @@ class FitExporterTest {
         assertEquals(points.size, restored.points.size)
     }
 
+    @Test
+    fun importsLegacyKompaktFitFileWithoutProductName() {
+        val output = temporaryFolder.newFile("legacy.fit")
+        val encoder = FileEncoder(output)
+        encoder.write(
+            FileIdMesg().apply {
+                setType(com.garmin.fit.File.ACTIVITY)
+                setManufacturer(255)
+                setProduct(1)
+                setTimeCreated(com.garmin.fit.DateTime(Date(1_700_000_000_000)))
+            },
+        )
+        encoder.write(
+            SessionMesg().apply {
+                setStartTime(com.garmin.fit.DateTime(Date(1_700_000_000_000)))
+                setTimestamp(com.garmin.fit.DateTime(Date(1_700_000_060_000)))
+                setSport(com.garmin.fit.Sport.RUNNING)
+                setSubSport(com.garmin.fit.SubSport.STREET)
+                setTotalElapsedTime(60f)
+                setTotalTimerTime(60f)
+                setTotalDistance(200f)
+            },
+        )
+        encoder.write(
+            RecordMesg().apply {
+                setTimestamp(com.garmin.fit.DateTime(Date(1_700_000_000_000)))
+                setPositionLat((52.0 * SEMICIRCLES_PER_DEGREE).toInt())
+                setPositionLong((-1.0 * SEMICIRCLES_PER_DEGREE).toInt())
+                setDistance(0f)
+            },
+        )
+        encoder.write(
+            RecordMesg().apply {
+                setTimestamp(com.garmin.fit.DateTime(Date(1_700_000_060_000)))
+                setPositionLat((52.001 * SEMICIRCLES_PER_DEGREE).toInt())
+                setPositionLong((-1.001 * SEMICIRCLES_PER_DEGREE).toInt())
+                setDistance(200f)
+            },
+        )
+        encoder.close()
+
+        val restored = FitArchiveReader().read(
+            output.inputStream(),
+            "KompaktFit_2023-11-14_22-13-20.fit",
+        )
+
+        assertNotNull(restored)
+        assertEquals(200.0, restored!!.run.distanceMeters, 0.1)
+        assertEquals(2, restored.points.size)
+        assertEquals("ROAD_RUN", restored.run.activityType)
+    }
+
     private fun point(
         runId: Long,
         sequence: Long,
@@ -106,4 +162,8 @@ class FitExporterTest {
         heartRateBpm = heartRate,
         cadenceRpm = cadence,
     )
+
+    private companion object {
+        const val SEMICIRCLES_PER_DEGREE = 11_930_464.711
+    }
 }

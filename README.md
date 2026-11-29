@@ -81,7 +81,7 @@ Documents/KompaktFit/KompaktFit_<date>_<time>_run_<id>.fit
 
 The folder is exposed through Android MediaStore/`Documents`, not an internet upload. Re-exporting replaces the same run's FIT file.
 
-If the app is uninstalled/reinstalled, open **Run history**. KompaktFit automatically attempts to rebuild its local history from its surviving FIT files. **Restore FIT history** can repeat this without creating duplicates.
+If the app is uninstalled/reinstalled, open **Run history**. KompaktFit reconciles its local history with every surviving FIT file from earlier app versions, including files with legacy metadata. **Restore FIT history** can repeat this without creating duplicates.
 
 Completed-run maps use OpenStreetMap tiles and therefore need an internet connection. The route itself and its start/finish markers remain available without map tiles, and run recording never downloads map data.
 

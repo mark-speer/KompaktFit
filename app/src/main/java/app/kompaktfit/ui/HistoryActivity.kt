@@ -49,11 +49,7 @@ class HistoryActivity : AppCompatActivity() {
             onDelete = ::confirmDelete,
         )
         list.adapter = adapter
-        lifecycleScope.launch {
-            if (app.database.runDao().finishedRunCount() == 0) {
-                restoreFitHistory(false)
-            }
-        }
+        restoreFitHistory(false)
         lifecycleScope.launch {
             app.database.runDao().finishedRuns().collectLatest { runs ->
                 adapter.submit(runs)
@@ -67,14 +63,16 @@ class HistoryActivity : AppCompatActivity() {
         val action: () -> Unit = {
             lifecycleScope.launch {
                 val result = FitHistoryRestorer(this@HistoryActivity, app.database).restore()
-                showToast(
-                    getString(
-                        R.string.restore_result,
-                        result.restored,
-                        result.skipped,
-                        result.failed,
-                    ),
-                )
+                if (confirm || result.restored > 0 || result.failed > 0) {
+                    showToast(
+                        getString(
+                            R.string.restore_result,
+                            result.restored,
+                            result.skipped,
+                            result.failed,
+                        ),
+                    )
+                }
             }
         }
         if (!confirm) {
