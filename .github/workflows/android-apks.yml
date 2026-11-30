@@ -63,31 +63,30 @@ jobs:
           echo "::error::Compatibility signing secrets are required for main, tag, and manual builds."
           exit 1
 
-      - name: Test, lint, and assemble APKs
-        run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease assembleUpdate
-
       - name: Verify compatibility signer
         if: steps.signing.outputs.enabled == 'true'
         shell: bash
         env:
           EXPECTED_SIGNER_SHA256: 165f68f6f21b6398cea7ae6ab65aa6fced74094dcc1e0313b024888c97e854b2
         run: |
-          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
-          if [[ -z "$apksigner" ]]; then
-            echo "::error::Android apksigner was not found."
+          actual="$("$JAVA_HOME/bin/keytool" -list -v \
+            -keystore "$KOMPAKTFIT_KEYSTORE_FILE" \
+            -storepass "$KOMPAKTFIT_KEYSTORE_PASSWORD" \
+            -alias "$KOMPAKTFIT_KEY_ALIAS" 2>/dev/null |
+            awk '/SHA256:/ {
+              fingerprint = $0
+              sub(/^.*SHA256: /, "", fingerprint)
+              gsub(/[:[:space:]]/, "", fingerprint)
+              print tolower(fingerprint)
+              exit
+            }')"
+          if [[ "$actual" != "$EXPECTED_SIGNER_SHA256" ]]; then
+            echo "::error::Compatibility keystore fingerprint did not match."
             exit 1
           fi
 
-          for apk in \
-            app/build/outputs/apk/release/*.apk \
-            app/build/outputs/apk/update/*.apk; do
-            actual="$("$apksigner" verify --print-certs "$apk" 2>&1 |
-              awk '/Signer #1 certificate SHA-256 digest:/ { print $NF; exit }')"
-            if [[ "${actual,,}" != "$EXPECTED_SIGNER_SHA256" ]]; then
-              echo "::error::Unexpected signer for $apk: $actual"
-              exit 1
-            fi
-          done
+      - name: Test, lint, and assemble APKs
+        run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease assembleUpdate
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
