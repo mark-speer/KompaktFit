@@ -120,10 +120,16 @@ jobs:
         shell: bash
         run: |
           tag="$GITHUB_REF_NAME"
+          mapfile -t apks < <(find apks -type f -name '*.apk' | sort)
+          if [[ "${#apks[@]}" -ne 2 ]]; then
+            echo "::error::Expected two APKs, found ${#apks[@]}."
+            exit 1
+          fi
+
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" apks/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$tag" "${apks[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$tag" apks/*.apk \
+            gh release create "$tag" "${apks[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --generate-notes
