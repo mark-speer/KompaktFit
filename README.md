@@ -51,6 +51,50 @@ app\build\outputs\apk\update\app-update.apk
 
 The Gradle project intentionally contains no signing keys.
 
+## Automated APK builds
+
+GitHub Actions builds the release and update variants for pull requests and
+pushes to `main`. Both APKs are retained as a workflow artifact for 14 days.
+Pushing a `v*` tag also creates or updates the corresponding GitHub Release and
+attaches both APKs. A run can also be started manually from the Actions tab.
+
+Trusted `main`, tag, and manual builds require these repository Actions
+secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The existing compatibility keystore encoded as one Base64 string |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
+
+The keystore is decoded into the runner's temporary directory and is never
+committed. Use the existing compatibility keystore for these secrets: changing
+the signer makes Android reject an in-place update of an installed KompaktFit
+build.
+
+GitHub does not expose repository secrets to workflows from forked pull
+requests. Those pull-request runs still compile and upload APKs for validation,
+but the release APK is unsigned and the update APK uses the runner-generated
+debug key. Do not install those APKs as production updates.
+
+On PowerShell, encode the existing keystore for the secret with:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\kompaktfit.jks'))
+```
+
+After enabling the workflow, publish a build with a version tag:
+
+```powershell
+git tag v0.1.16
+git push origin v0.1.16
+```
+
+Before installing a tagged APK, confirm that its signer still matches the
+compatibility fingerprint documented below. Trusted workflows perform this
+check automatically and fail before uploading or publishing a mismatched APK.
+
 ### Update-compatible builds
 
 Use the dedicated update build for Kompakt installations:

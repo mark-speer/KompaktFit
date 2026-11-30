@@ -1,0 +1,131 @@
+name: Android APKs
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - v*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Restore compatibility signing key
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ||
+                -z "$ANDROID_KEYSTORE_PASSWORD" ||
+                -z "$ANDROID_KEY_ALIAS" ||
+                -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Compatibility signing secrets are unavailable for this run."
+            exit 0
+          fi
+
+          keystore="$RUNNER_TEMP/kompaktfit-compatibility.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          {
+            echo "KOMPAKTFIT_KEYSTORE_FILE=$keystore"
+            echo "KOMPAKTFIT_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "KOMPAKTFIT_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "KOMPAKTFIT_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Require signing for trusted builds
+        if: github.event_name != 'pull_request' && steps.signing.outputs.enabled != 'true'
+        shell: bash
+        run: |
+          echo "::error::Compatibility signing secrets are required for main, tag, and manual builds."
+          exit 1
+
+      - name: Test, lint, and assemble APKs
+        run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease assembleUpdate
+
+      - name: Verify compatibility signer
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          EXPECTED_SIGNER_SHA256: 165f68f6f21b6398cea7ae6ab65aa6fced74094dcc1e0313b024888c97e854b2
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          if [[ -z "$apksigner" ]]; then
+            echo "::error::Android apksigner was not found."
+            exit 1
+          fi
+
+          for apk in \
+            app/build/outputs/apk/release/*.apk \
+            app/build/outputs/apk/update/*.apk; do
+            actual="$("$apksigner" verify --print-certs "$apk" |
+              awk '/Signer #1 certificate SHA-256 digest:/ { print $NF; exit }')"
+            if [[ "${actual,,}" != "$EXPECTED_SIGNER_SHA256" ]]; then
+              echo "::error::Unexpected signer for $apk: $actual"
+              exit 1
+            fi
+          done
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kompaktfit-apks
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/update/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: kompaktfit-apks
+          path: apks
+          merge-multiple: true
+
+      - name: Attach APKs to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" apks/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" apks/*.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --generate-notes
+          fi

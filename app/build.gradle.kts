@@ -4,6 +4,17 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val compatibilityKeystore = providers.environmentVariable("KOMPAKTFIT_KEYSTORE_FILE").orNull
+val compatibilityStorePassword = providers.environmentVariable("KOMPAKTFIT_KEYSTORE_PASSWORD").orNull
+val compatibilityKeyAlias = providers.environmentVariable("KOMPAKTFIT_KEY_ALIAS").orNull
+val compatibilityKeyPassword = providers.environmentVariable("KOMPAKTFIT_KEY_PASSWORD").orNull
+val hasCompatibilitySigning = listOf(
+    compatibilityKeystore,
+    compatibilityStorePassword,
+    compatibilityKeyAlias,
+    compatibilityKeyPassword,
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "app.kompaktfit"
     compileSdk = 36
@@ -18,9 +29,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasCompatibilitySigning) {
+            val signingKeystore = requireNotNull(compatibilityKeystore)
+            create("compatibility") {
+                storeFile = file(signingKeystore)
+                storePassword = compatibilityStorePassword
+                keyAlias = compatibilityKeyAlias
+                keyPassword = compatibilityKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasCompatibilitySigning) {
+                signingConfig = signingConfigs.getByName("compatibility")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -28,7 +54,9 @@ android {
         }
         create("update") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            if (!hasCompatibilitySigning) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             matchingFallbacks += "release"
         }
     }
