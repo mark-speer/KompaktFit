@@ -81,3 +81,19 @@ data class RunWithPoints(
     val points: List<TrackPointEntity>,
     val manualLaps: List<ManualLapEntity> = emptyList(),
 )
+
+@Entity(tableName = "offline_map_regions")
+data class OfflineMapRegionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val tileSource: String,
+    val north: Double,
+    val south: Double,
+    val west: Double,
+    val east: Double,
+    val zoomMin: Int,
+    val zoomMax: Int,
+    val tileCount: Int,
+    val createdAtMillis: Long,
+    val refreshedAtMillis: Long,
+)

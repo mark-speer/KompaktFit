@@ -8,19 +8,25 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [RunEntity::class, TrackPointEntity::class, ManualLapEntity::class],
-    version = 4,
+    entities = [
+        RunEntity::class,
+        TrackPointEntity::class,
+        ManualLapEntity::class,
+        OfflineMapRegionEntity::class,
+    ],
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun runDao(): RunDao
+    abstract fun offlineMapDao(): OfflineMapDao
 
     companion object {
         fun create(context: Context): AppDatabase = Room.databaseBuilder(
             context.applicationContext,
             AppDatabase::class.java,
             "kompakt-fit.db",
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -55,6 +61,29 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE runs ADD COLUMN name TEXT")
                 db.execSQL("ALTER TABLE runs ADD COLUMN notes TEXT")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS offline_map_regions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        tileSource TEXT NOT NULL,
+                        north REAL NOT NULL,
+                        south REAL NOT NULL,
+                        west REAL NOT NULL,
+                        east REAL NOT NULL,
+                        zoomMin INTEGER NOT NULL,
+                        zoomMax INTEGER NOT NULL,
+                        tileCount INTEGER NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        refreshedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

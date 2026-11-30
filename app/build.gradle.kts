@@ -12,8 +12,8 @@ android {
         applicationId = "app.kompaktfit"
         minSdk = 31
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.1.14"
+        versionCode = 17
+        versionName = "0.1.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,24 +1,33 @@
 package app.kompaktfit.ui
 
 import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import app.kompaktfit.KompaktFitApplication
 import app.kompaktfit.R
+import app.kompaktfit.data.OfflineMapRegionEntity
 import app.kompaktfit.domain.MapDownloadPolicy
 import app.kompaktfit.tracking.GpsReadinessMonitor
 import app.kompaktfit.tracking.TrackingState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.osmdroid.tileprovider.cachemanager.CacheManager
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class OfflineMapActivity : AppCompatActivity() {
     private val gpsReadiness by lazy { GpsReadinessMonitor(this) }
@@ -31,6 +40,9 @@ class OfflineMapActivity : AppCompatActivity() {
     private var zoomMin = MapDownloadPolicy.MIN_ZOOM
     private var zoomMax = 15
     private var downloadCancelled = false
+    private var refreshRegionId = 0L
+    private var downloadBounds: BoundingBox? = null
+    private var downloadName = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +50,7 @@ class OfflineMapActivity : AppCompatActivity() {
         configureMap()
         bindControls()
         observeGps()
+        loadRefreshRegion()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -101,6 +114,9 @@ class OfflineMapActivity : AppCompatActivity() {
         findViewById<Button>(R.id.offlineMapEast).setOnClickListener { pan(0.0, 1.0) }
         findViewById<Button>(R.id.offlineMapDownload).setOnClickListener {
             if (downloadTask != null) cancelDownload(showMessage = true) else confirmDownload()
+        }
+        findViewById<Button>(R.id.manageOfflineMaps).setOnClickListener {
+            startActivity(Intent(this, OfflineMapRegionsActivity::class.java))
         }
     }
 
@@ -195,12 +211,18 @@ class OfflineMapActivity : AppCompatActivity() {
 
     private fun startDownload() {
         downloadCancelled = false
+        downloadBounds = map.boundingBox
+        downloadName = findViewById<EditText>(R.id.offlineMapName).text.toString().trim()
+        if (downloadName.isBlank()) {
+            downloadName = defaultRegionName()
+            findViewById<EditText>(R.id.offlineMapName).setText(downloadName)
+        }
         setDownloadControls(false)
         val button = findViewById<Button>(R.id.offlineMapDownload)
         button.text = getString(R.string.cancel_download)
         downloadTask = cacheManager.downloadAreaAsyncNoUI(
             this,
-            map.boundingBox,
+            downloadBounds ?: map.boundingBox,
             zoomMin,
             zoomMax,
             object : CacheManager.CacheManagerCallback {
@@ -221,7 +243,12 @@ class OfflineMapActivity : AppCompatActivity() {
 
                 override fun onTaskComplete() {
                     if (!downloadCancelled) {
-                        runOnUiThread { finishDownload(getString(R.string.offline_map_complete)) }
+                        runOnUiThread {
+                            lifecycleScope.launch {
+                                saveCompletedRegion()
+                                finishDownload(getString(R.string.offline_map_complete))
+                            }
+                        }
                     }
                 }
 
@@ -271,6 +298,7 @@ class OfflineMapActivity : AppCompatActivity() {
             R.id.offlineMapSouth,
             R.id.offlineMapWest,
             R.id.offlineMapEast,
+            R.id.offlineMapName,
         ).forEach { findViewById<Button>(it).isEnabled = enabled }
         findViewById<Button>(R.id.offlineMapDownload).isEnabled = true
     }
@@ -285,5 +313,82 @@ class OfflineMapActivity : AppCompatActivity() {
 
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun loadRefreshRegion() {
+        refreshRegionId = intent.getLongExtra(EXTRA_REGION_ID, 0L)
+        if (refreshRegionId == 0L) {
+            findViewById<EditText>(R.id.offlineMapName).setText(defaultRegionName())
+            return
+        }
+        lifecycleScope.launch {
+            val region = (application as KompaktFitApplication)
+                .database.offlineMapDao().region(refreshRegionId)
+                ?: return@launch
+            findViewById<EditText>(R.id.offlineMapName).setText(region.name)
+            map.controller.setZoom(region.zoomMax.toDouble())
+            map.controller.setCenter(
+                GeoPoint(
+                    (region.north + region.south) / 2.0,
+                    (region.east + region.west) / 2.0,
+                ),
+            )
+            map.post { refreshEstimate() }
+        }
+    }
+
+    private suspend fun saveCompletedRegion() {
+        val bounds = downloadBounds ?: return
+        val app = application as KompaktFitApplication
+        val now = System.currentTimeMillis()
+        if (refreshRegionId != 0L) {
+            val existing = app.database.offlineMapDao().region(refreshRegionId)
+            if (existing != null) {
+                app.database.offlineMapDao().update(
+                    existing.copy(
+                        name = downloadName,
+                        north = bounds.latNorth,
+                        south = bounds.latSouth,
+                        west = bounds.lonWest,
+                        east = bounds.lonEast,
+                        zoomMin = zoomMin,
+                        zoomMax = zoomMax,
+                        tileCount = tileCount,
+                        refreshedAtMillis = now,
+                    ),
+                )
+                return
+            }
+        }
+        app.database.offlineMapDao().insert(
+            OfflineMapRegionEntity(
+                name = downloadName,
+                tileSource = MAPNIK_SOURCE_NAME,
+                north = bounds.latNorth,
+                south = bounds.latSouth,
+                west = bounds.lonWest,
+                east = bounds.lonEast,
+                zoomMin = zoomMin,
+                zoomMax = zoomMax,
+                tileCount = tileCount,
+                createdAtMillis = now,
+                refreshedAtMillis = now,
+            ),
+        )
+    }
+
+    private fun defaultRegionName(): String =
+        getString(
+            R.string.offline_map_region_default_name,
+            SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date()),
+        )
+
+    companion object {
+        private const val EXTRA_REGION_ID = "region_id"
+        private const val MAPNIK_SOURCE_NAME = "OpenStreetMap Mapnik"
+
+        fun refreshIntent(context: Context, region: OfflineMapRegionEntity): Intent =
+            Intent(context, OfflineMapActivity::class.java)
+                .putExtra(EXTRA_REGION_ID, region.id)
     }
 }

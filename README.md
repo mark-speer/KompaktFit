@@ -108,6 +108,8 @@ Select the activity type above **Start activity**. The selected type is stored w
 
 The location map confirms the current GPS position before Start. To prepare tiles for later offline use, choose **Download visible map area**, use the explicit pan and zoom controls, and confirm the estimated Wi-Fi download. Downloads are intentionally limited to a small visible area and bounded zoom levels. A download can be cancelled at any time; cancelled or interrupted tiles are not presented as a completed offline region.
 
+Completed downloads can be named, listed, refreshed, and deleted through **Manage offline maps**. Deleting a region removes its unique tile area; tiles shared with another completed region are retained so one deletion cannot break the other region's coverage.
+
 Optional sensor connection:
 
 1. Turn on Bluetooth.

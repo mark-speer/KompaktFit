@@ -51,6 +51,11 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.OfflineMapRegionsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.RunDetailsActivity"
             android:exported="false"
             android:screenOrientation="portrait" />

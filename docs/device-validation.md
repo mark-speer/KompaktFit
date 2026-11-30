@@ -82,6 +82,8 @@ Verify:
 - Start a small download, cancel it, and confirm controls recover and the partial-cache message is shown.
 - Complete a small download, disable networking, and reopen the same area; verify cached tiles render offline.
 - Interrupt the screen during a download and verify the task is cancelled without a completed-success indication.
+- Complete and name an offline region, reopen **Manage offline maps**, refresh it, and confirm its timestamp and tile estimate update.
+- Delete a unique region and confirm its tiles are removed. Delete one of two overlapping regions and confirm the other region still displays.
 - Start an activity while on the capture screen and confirm tile requests stop until the screen is idle again.
 - Observe storage, redraw frequency, and ghosting on the physical Kompakt; do not infer these results from an emulator screenshot.
 

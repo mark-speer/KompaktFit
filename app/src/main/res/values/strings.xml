@@ -90,6 +90,17 @@
     <string name="pan_north">North</string>
     <string name="pan_south">South</string>
     <string name="pan_east">East</string>
+    <string name="manage_offline_maps">Manage offline maps</string>
+    <string name="offline_map_region_name">Offline map name</string>
+    <string name="offline_map_region_default_name">Offline map · %1$s</string>
+    <string name="no_offline_regions">No completed offline regions.</string>
+    <string name="add_offline_region">Back to map selection</string>
+    <string name="refresh">Refresh</string>
+    <string name="offline_region_details">%1$d tiles · zoom %2$d–%3$d · refreshed %4$s</string>
+    <string name="delete_offline_region">Delete offline region?</string>
+    <string name="delete_offline_region_message">Delete %1$s? Tiles shared with another completed region will be retained.</string>
+    <string name="offline_region_deleted">Offline region deleted. Its unique cached tiles are being removed.</string>
+    <string name="offline_region_deleted_shared_tiles">Region deleted. Shared cached tiles were retained for other regions.</string>
     <string name="choose_activity">Choose activity</string>
     <string name="activity_type_road_run">Road run</string>
     <string name="overview">Overview</string>
