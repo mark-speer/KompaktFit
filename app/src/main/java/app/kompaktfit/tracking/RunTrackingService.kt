@@ -359,7 +359,7 @@ class RunTrackingService : Service() {
             }
             previousAltitude = altitude
 
-            if (applicationData.preferences.autoPause && calculatedSpeed != null) {
+            if (applicationData.preferences.autoPause(currentActivityType) && calculatedSpeed != null) {
                 when (autoPause.sample(calculatedSpeed, false)) {
                     AutoPauseTracker.Action.PAUSE -> {
                         storePoint(location, calculatedSpeed)

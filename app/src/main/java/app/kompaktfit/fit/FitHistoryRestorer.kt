@@ -23,6 +23,25 @@ class FitHistoryRestorer(
     private val context: Context,
     private val database: AppDatabase,
 ) {
+    suspend fun discoverCount(): Int = withContext(Dispatchers.IO) {
+        val folderUri = AppPreferences(context).fitFolderUri
+        if (folderUri != null) {
+            return@withContext DocumentFile.fromTreeUri(context, folderUri)
+                ?.listFiles()
+                ?.count { it.name?.endsWith(".fit", true) == true } ?: 0
+        }
+        var count = 0
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+            arrayOf("%.fit"),
+            null,
+        )?.use { count = it.count }
+        count
+    }
+
     suspend fun restore(): RestoreResult = withContext(Dispatchers.IO) {
         val selectedFolder = AppPreferences(context).fitFolderUri
         if (selectedFolder != null) {

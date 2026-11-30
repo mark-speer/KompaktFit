@@ -19,7 +19,6 @@ import app.kompaktfit.domain.ActivityType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -58,12 +57,7 @@ class RunMapActivity : AppCompatActivity() {
     }
 
     private fun configureMap() {
-        map.setTileSource(TileSourceFactory.MAPNIK)
-        map.setMultiTouchControls(false)
-        map.setBuiltInZoomControls(false)
-        map.isTilesScaledToDpi = true
-        map.minZoomLevel = 3.0
-        map.maxZoomLevel = 19.0
+        MapAppearance.configure(map, interactive = false, maxZoom = 19.0)
         findViewById<TextView>(R.id.mapNetworkStatus).visibility =
             if (hasInternet()) View.GONE else View.VISIBLE
     }

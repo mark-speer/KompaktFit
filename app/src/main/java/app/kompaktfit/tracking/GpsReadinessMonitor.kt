@@ -30,6 +30,8 @@ class GpsReadinessMonitor(private val context: Context) {
             locationTimestampMillis = location.time,
             nowMillis = System.currentTimeMillis(),
             satellitesInUse = satellitesInUse,
+            latitude = location.latitude,
+            longitude = location.longitude,
         )
     }
 

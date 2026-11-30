@@ -71,6 +71,20 @@ Verify:
 - Open the same route with Wi-Fi disabled; confirm the route remains visible and the map explains that tiles are unavailable.
 - Check history thumbnails at normal and enlarged font settings and verify an E-Ink screen refresh leaves no unusable ghosting.
 
+### Pre-start and offline maps
+
+- Before starting an activity, confirm the current-position marker appears after GPS acquisition and the accuracy text follows fix quality.
+- Confirm the location map updates discretely without visible animation, repeated panning, or continuous E-Ink redraws.
+- Open **Download visible map area** and verify pan, zoom, and recenter work with explicit buttons at normal and enlarged font settings.
+- With Wi-Fi unavailable, confirm the download action is disabled and the reason is explicit.
+- With validated Wi-Fi, verify the tile estimate, storage estimate, and confirmation appear before downloading.
+- Select an area over the tile-count cap and confirm download is refused with clear guidance.
+- Start a small download, cancel it, and confirm controls recover and the partial-cache message is shown.
+- Complete a small download, disable networking, and reopen the same area; verify cached tiles render offline.
+- Interrupt the screen during a download and verify the task is cancelled without a completed-success indication.
+- Start an activity while on the capture screen and confirm tile requests stop until the screen is idle again.
+- Observe storage, redraw frequency, and ghosting on the physical Kompakt; do not infer these results from an emulator screenshot.
+
 ### Activity analysis
 
 - Open Overview, Charts, and Splits pages using explicit buttons.

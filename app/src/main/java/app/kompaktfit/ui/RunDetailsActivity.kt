@@ -23,6 +23,10 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.app.AlertDialog
+import android.widget.EditText
+import android.widget.LinearLayout
+import app.kompaktfit.data.RunEntity
 
 class RunDetailsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,6 +41,7 @@ class RunDetailsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.detailsOpenMap).setOnClickListener {
             startActivity(RunMapActivity.intent(this, runId))
         }
+        findViewById<Button>(R.id.detailsEdit).setOnClickListener { editActivity(runId) }
         load(runId)
     }
 
@@ -63,8 +68,9 @@ class RunDetailsActivity : AppCompatActivity() {
             val analysis = ActivityAnalyzer.analyze(data.run, data.points, unitMeters)
             val date = SimpleDateFormat("EEE, MMM d · HH:mm", Locale.getDefault())
                 .format(Date(data.run.startedAtMillis))
-            findViewById<TextView>(R.id.detailTitle).text =
-                "${ActivityType.fromStored(data.run.activityType).displayName} · $date"
+            val title = data.run.name?.takeIf { it.isNotBlank() }
+                ?: ActivityType.fromStored(data.run.activityType).displayName
+            findViewById<TextView>(R.id.detailTitle).text = "$title · $date"
             findViewById<TextView>(R.id.detailSummary).text =
                 "%.2f %s · %s elapsed · %s /%s".format(
                     data.run.distanceMeters / unitMeters,
@@ -73,7 +79,14 @@ class RunDetailsActivity : AppCompatActivity() {
                     RunMath.formatPace(analysis.averagePaceSeconds),
                     unitName,
                 )
-            renderOverview(analysis, data.run.distanceMeters / unitMeters, unitName, elevationScale, elevationUnit)
+            renderOverview(
+                analysis,
+                data.run.distanceMeters / unitMeters,
+                unitName,
+                elevationScale,
+                elevationUnit,
+                data.run.notes,
+            )
             renderCharts(analysis, unitName)
             val shownSplits = if (data.manualLaps.isEmpty()) {
                 analysis.splits
@@ -90,6 +103,7 @@ class RunDetailsActivity : AppCompatActivity() {
         distanceUnitName: String,
         elevationScale: Double,
         elevationUnitName: String,
+        notes: String?,
     ) {
         val value = buildString {
             append("Distance: %.2f %s\n".format(distanceUnits, distanceUnitName))
@@ -110,8 +124,67 @@ class RunDetailsActivity : AppCompatActivity() {
             append("Cadence: ${formatRange(analysis.minimumCadence, analysis.maximumCadence)} rpm\n\n")
             append("Average GPS accuracy: ${analysis.averageGpsAccuracyMeters?.toInt()?.let { "$it m" } ?: "—"}\n")
             append("Poor GPS points (>35 m): ${analysis.poorGpsPointPercent}%")
+            if (!notes.isNullOrBlank()) append("\n\nNotes\n$notes")
         }
+
         findViewById<TextView>(R.id.overviewMetrics).text = value
+    }
+
+    private fun editActivity(runId: Long) {
+        lifecycleScope.launch {
+            val app = application as KompaktFitApplication
+            val run = withContext(Dispatchers.IO) { app.database.runDao().run(runId) }
+                ?: return@launch
+            val types = ActivityType.entries
+            val name = EditText(this@RunDetailsActivity).apply {
+                hint = getString(R.string.activity_name)
+                setText(run.name.orEmpty())
+            }
+            val notes = EditText(this@RunDetailsActivity).apply {
+                hint = getString(R.string.activity_notes)
+                setText(run.notes.orEmpty())
+                minLines = 3
+            }
+            var selectedType = ActivityType.fromStored(run.activityType)
+            val typeButton = Button(this@RunDetailsActivity).apply {
+                text = getString(R.string.activity_type, selectedType.displayName)
+                setOnClickListener {
+                    AlertDialog.Builder(this@RunDetailsActivity)
+                        .setTitle(R.string.choose_activity)
+                        .setItems(types.map { it.displayName }.toTypedArray()) { _, index ->
+                            selectedType = types[index]
+                            text = getString(R.string.activity_type, selectedType.displayName)
+                        }
+                        .show()
+                }
+            }
+            val content = LinearLayout(this@RunDetailsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(48, 24, 48, 24)
+                addView(name)
+                addView(typeButton)
+                addView(notes)
+            }
+            AlertDialog.Builder(this@RunDetailsActivity)
+                .setTitle(R.string.edit_activity)
+                .setView(content)
+                .setPositiveButton(R.string.save) { _, _ ->
+                    lifecycleScope.launch {
+                        withContext(Dispatchers.IO) {
+                            app.database.runDao().updateRun(
+                                run.copy(
+                                    activityType = selectedType.name,
+                                    name = name.text.toString().trim().ifBlank { null },
+                                    notes = notes.text.toString().trim().ifBlank { null },
+                                ),
+                            )
+                        }
+                        load(runId)
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
     }
 
     private fun renderCharts(analysis: ActivityAnalysis, unitName: String) {

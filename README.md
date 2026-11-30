@@ -2,7 +2,7 @@
 
 KompaktFit is an offline-first Android run recorder designed for the Mudita Kompakt's E-Ink display. It records GPS runs on the phone, can consume standard Bluetooth heart-rate and running-speed/cadence sensors, and writes Garmin FIT activities to a visible device folder.
 
-The app does not use Google Play services, analytics, accounts, or Strava OAuth. Recording remains network-independent; history maps may fetch OpenStreetMap tiles over Wi-Fi. Recorded routes stay local.
+The app does not use Google Play services, analytics, accounts, or Strava OAuth. Recording remains network-independent. The pre-start and history maps may fetch OpenStreetMap tiles, and visible areas can be explicitly cached over Wi-Fi for later use. Recorded routes stay local.
 
 ## MVP features
 
@@ -18,7 +18,7 @@ The app does not use Google Play services, analytics, accounts, or Strava OAuth.
 - A persistent Settings-selected FIT folder used consistently for export, backup, delete, reconciliation, and manual selection.
 
 Backups contain `manifest.json` and `history.json` with finished activities, GPS points, manual laps, and preferences. Restore validates counts and activity state before importing, and uses fresh local IDs to avoid overwriting existing history.
-- Online OpenStreetMap basemap for completed runs and low-redraw route thumbnails in history.
+- Monochrome OpenStreetMap basemaps, a pre-start GPS location confirmation, bounded visible-area tile downloads, and low-redraw route thumbnails in history.
 - Per-activity analysis with pace/speed, elevation, and heart-rate charts.
 - Local dashboard totals, weekly trend comparison, and per-activity personal records.
 - Overview metrics, GPS quality, pause time, elevation gain/loss, and detailed splits.
@@ -39,13 +39,14 @@ On PowerShell:
 
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-17'
-.\gradlew.bat clean testDebugUnitTest lintDebug assembleDebug
+.\gradlew.bat clean testDebugUnitTest lintDebug assembleDebug assembleUpdate
 ```
 
 The APK is produced at:
 
 ```text
 app\build\outputs\apk\debug\app-debug.apk
+app\build\outputs\apk\update\app-update.apk
 ```
 
 The Gradle project intentionally contains no signing keys.
@@ -105,6 +106,8 @@ Grant precise location and the tracking notification permission. Keep system GPS
 
 Select the activity type above **Start activity**. The selected type is stored with that activity and remains unchanged for exports and history.
 
+The location map confirms the current GPS position before Start. To prepare tiles for later offline use, choose **Download visible map area**, use the explicit pan and zoom controls, and confirm the estimated Wi-Fi download. Downloads are intentionally limited to a small visible area and bounded zoom levels. A download can be cancelled at any time; cancelled or interrupted tiles are not presented as a completed offline region.
+
 Optional sensor connection:
 
 1. Turn on Bluetooth.
@@ -126,7 +129,7 @@ The folder is exposed through Android MediaStore/`Documents`, not an internet up
 
 If the app is uninstalled/reinstalled, open **Run history**. KompaktFit reconciles its local history with every surviving FIT file from earlier app versions, including files with legacy metadata. **Restore FIT history** can repeat this without creating duplicates.
 
-Completed-run maps use OpenStreetMap tiles and therefore need an internet connection. The route itself and its start/finish markers remain available without map tiles, and run recording never downloads map data.
+Completed-run maps use OpenStreetMap tiles. The route itself and its start/finish markers remain available without map tiles, while tiles cached through **Download visible map area** remain usable without a connection. Run recording never downloads map data.
 
 To upload manually:
 
@@ -137,7 +140,7 @@ To upload manually:
 
 ## Privacy and limitations
 
-- Location and sensor data remain local to Kompakt. The app's only network use is requesting OpenStreetMap tiles while viewing completed-run maps.
+- Location and sensor data remain local to Kompakt. The app's network use is requesting OpenStreetMap tiles for the pre-start/completed-run maps and explicitly approved, Wi-Fi-only visible-area downloads. Active recording does not request tiles or upload data.
 - The app does not upload to Strava or depend on a smartwatch companion app.
 - Compatible BLE devices are those implementing standard GATT Heart Rate or Running Speed and Cadence measurement characteristics.
 - GPS, screen-off tracking, storage visibility, BLE reconnect, and Strava import still require physical-device validation.

@@ -28,6 +28,13 @@ class AppPreferences(context: Context) {
         get() = preferences.getString(KEY_FIT_FOLDER, null)?.let(Uri::parse)
         set(value) = preferences.edit { putString(KEY_FIT_FOLDER, value?.toString()) }
 
+    fun autoPause(type: ActivityType): Boolean =
+        preferences.getBoolean("${KEY_AUTO_PAUSE_PREFIX}${type.name}", autoPause)
+
+    fun setAutoPause(type: ActivityType, enabled: Boolean) {
+        preferences.edit { putBoolean("${KEY_AUTO_PAUSE_PREFIX}${type.name}", enabled) }
+    }
+
     fun snapshot(): BackupSettings = BackupSettings(
         metricUnits = metricUnits,
         autoPause = autoPause,
@@ -48,6 +55,7 @@ class AppPreferences(context: Context) {
         const val KEY_HEART_RATE_DEVICE = "heart_rate_device"
         const val KEY_ACTIVITY_TYPE = "activity_type"
         const val KEY_FIT_FOLDER = "fit_folder"
+        const val KEY_AUTO_PAUSE_PREFIX = "auto_pause_"
     }
 
 }

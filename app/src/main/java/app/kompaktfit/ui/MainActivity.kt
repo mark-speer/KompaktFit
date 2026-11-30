@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -28,6 +30,8 @@ import app.kompaktfit.fit.FitExporter
 import app.kompaktfit.tracking.RunTrackingService
 import app.kompaktfit.tracking.TrackingSnapshot
 import app.kompaktfit.tracking.TrackingState
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -40,6 +44,12 @@ class MainActivity : AppCompatActivity() {
     private var pendingBluetooth = false
     private var lastExportedRunId: Long? = null
     private var recoveryShown = false
+    private var activityResumed = false
+    private var captureMapStarted = false
+    private var captureMapCentered = false
+    private var lastCaptureMapUpdateMillis = 0L
+    private lateinit var captureMap: MapView
+    private lateinit var currentLocationOverlay: CurrentLocationOverlay
     private val gpsReadiness by lazy { GpsReadinessMonitor(this) }
     private var readinessState = GpsReadinessState(false)
     private val selectFitFolder = registerForActivityResult(
@@ -84,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        configureCaptureMap()
         bindButtons()
         observeTracking()
         observeGpsReadiness()
@@ -91,13 +102,30 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         gpsReadiness.start()
+        updateCaptureMapLifecycle()
         checkRecovery()
     }
 
     override fun onPause() {
+        activityResumed = false
         gpsReadiness.stop()
+        stopCaptureMap()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        captureMap.onDetach()
+        super.onDestroy()
+    }
+
+    private fun configureCaptureMap() {
+        captureMap = findViewById(R.id.captureMap)
+        currentLocationOverlay = CurrentLocationOverlay()
+        MapAppearance.configure(captureMap, interactive = false)
+        captureMap.overlays.add(currentLocationOverlay)
+        captureMap.controller.setZoom(16.0)
     }
 
     private fun bindButtons() {
@@ -124,6 +152,9 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, DashboardActivity::class.java))
         }
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
+        findViewById<Button>(R.id.offlineMapButton).setOnClickListener {
+            startActivity(Intent(this, OfflineMapActivity::class.java))
+        }
     }
 
     private fun observeTracking() {
@@ -157,6 +188,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "GPS: acquiring fix"
                     }
                     findViewById<TextView>(R.id.sensorValue).text = detail
+                    renderCaptureLocation(state)
                 }
             }
         }
@@ -214,6 +246,77 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.finishButton).visibility = if (active) View.VISIBLE else View.GONE
         findViewById<View>(R.id.discardButton).visibility = if (active) View.VISIBLE else View.GONE
         findViewById<View>(R.id.dashboardButton).visibility = if (active) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.locationMapPanel).visibility = if (active) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.offlineMapButton).visibility = if (active) View.GONE else View.VISIBLE
+        listOf(
+            R.id.durationValue,
+            R.id.durationLabel,
+            R.id.distanceValue,
+            R.id.distanceLabel,
+            R.id.paceValue,
+            R.id.paceLabel,
+        ).forEach { viewId ->
+            findViewById<View>(viewId).visibility = if (active) View.VISIBLE else View.GONE
+        }
+        updateCaptureMapLifecycle()
+    }
+
+    private fun updateCaptureMapLifecycle() {
+        val active = TrackingState.snapshot.value.state?.isActive == true
+        if (activityResumed && !active && !captureMapStarted) {
+            captureMap.tileProvider.setUseDataConnection(true)
+            captureMap.onResume()
+            captureMapStarted = true
+            renderCaptureLocation(readinessState)
+        } else if (active) {
+            stopCaptureMap()
+        }
+    }
+
+    private fun stopCaptureMap() {
+        if (!captureMapStarted) return
+        captureMap.tileProvider.setUseDataConnection(false)
+        captureMap.onPause()
+        captureMapStarted = false
+        captureMapCentered = false
+    }
+
+    private fun renderCaptureLocation(state: GpsReadinessState) {
+        val latitude = state.latitude
+        val longitude = state.longitude
+        val status = findViewById<TextView>(R.id.captureMapStatus)
+        if (latitude == null || longitude == null) {
+            status.text = getString(R.string.capture_map_waiting)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!captureMapCentered || now - lastCaptureMapUpdateMillis >= CAPTURE_MAP_UPDATE_MILLIS) {
+            lastCaptureMapUpdateMillis = now
+            currentLocationOverlay.setPosition(latitude, longitude)
+            if (!captureMapCentered) {
+                captureMap.controller.setCenter(GeoPoint(latitude, longitude))
+                captureMapCentered = true
+            }
+            captureMap.invalidate()
+        }
+        val accuracy = state.accuracyMeters?.toInt()?.let { "$it m" } ?: "unknown"
+        val locationMessage = if (state.ready) {
+            getString(R.string.capture_map_ready, accuracy)
+        } else {
+            getString(R.string.capture_map_refining, accuracy)
+        }
+        status.text = if (hasInternet()) {
+            locationMessage
+        } else {
+            "$locationMessage · ${getString(R.string.capture_map_cached_only)}"
+        }
+    }
+
+    private fun hasInternet(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun requestStart() {
@@ -346,6 +449,8 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.connect_sensor),
             getString(R.string.default_fit_file_location) +
                 ": " + (readableUri(app.preferences.fitFolderUri) ?: getString(R.string.default_documents_folder)),
+            getString(R.string.auto_pause_for_activity, app.preferences.activityType.displayName) +
+                ": " + if (app.preferences.autoPause(app.preferences.activityType)) "On" else "Off",
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -358,6 +463,10 @@ class MainActivity : AppCompatActivity() {
                     1 -> app.preferences.autoPause = !app.preferences.autoPause
                     2 -> requestSensorScan()
                     3 -> selectFitFolder.launch(app.preferences.fitFolderUri)
+                    4 -> app.preferences.setAutoPause(
+                        app.preferences.activityType,
+                        !app.preferences.autoPause(app.preferences.activityType),
+                    )
                 }
             }
             .show()
@@ -424,5 +533,6 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val SENSOR_SCAN_MILLIS = 8_000L
+        const val CAPTURE_MAP_UPDATE_MILLIS = 5_000L
     }
 }

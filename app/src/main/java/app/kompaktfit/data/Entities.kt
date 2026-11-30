@@ -21,6 +21,8 @@ data class RunEntity(
     val maxHeartRate: Int? = null,
     val averageCadence: Int? = null,
     val exportDisplayName: String? = null,
+    val name: String? = null,
+    val notes: String? = null,
 )
 
 @Entity(

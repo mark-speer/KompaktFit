@@ -6,6 +6,8 @@ data class GpsReadinessState(
     val provider: String? = null,
     val ageMillis: Long? = null,
     val satellitesInUse: Int = 0,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 object GpsReadiness {
@@ -15,6 +17,8 @@ object GpsReadiness {
         locationTimestampMillis: Long?,
         nowMillis: Long,
         satellitesInUse: Int,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): GpsReadinessState {
         val age = locationTimestampMillis?.let { (nowMillis - it).coerceAtLeast(0) }
         val ready = accuracyMeters != null &&
@@ -27,6 +31,8 @@ object GpsReadiness {
             provider = provider,
             ageMillis = age,
             satellitesInUse = satellitesInUse,
+            latitude = latitude,
+            longitude = longitude,
         )
     }
 

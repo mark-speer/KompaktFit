@@ -156,6 +156,46 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <FrameLayout
+        android:id="@+id/locationMapPanel"
+        android:layout_width="0dp"
+        android:layout_height="164dp"
+        android:layout_marginTop="8dp"
+        android:background="@color/ink"
+        android:padding="2dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/sensorValue">
+
+        <org.osmdroid.views.MapView
+            android:id="@+id/captureMap"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/capture_map" />
+
+        <TextView
+            android:id="@+id/captureMapStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="@color/paper"
+            android:padding="4dp"
+            android:text="@string/capture_map_waiting"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <Button
+        android:id="@+id/offlineMapButton"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
+        android:text="@string/download_offline_map"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/locationMapPanel" />
+
     <Button
         android:id="@+id/activityButton"
         style="@style/Widget.Material3.Button.OutlinedButton"
@@ -165,7 +205,7 @@
         android:text="@string/activity_type_road_run"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/sensorValue" />
+        app:layout_constraintTop_toBottomOf="@id/offlineMapButton" />
 
     <Button
         android:id="@+id/discardButton"

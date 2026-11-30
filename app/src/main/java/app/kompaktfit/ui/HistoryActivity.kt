@@ -92,6 +92,8 @@ class HistoryActivity : AppCompatActivity() {
             getString(R.string.restore_history),
             getString(R.string.select_fit_files),
             getString(R.string.rebuild_fit_files),
+            getString(R.string.export_all_fit),
+            getString(R.string.storage_health),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.fit_file_management)
@@ -103,10 +105,54 @@ class HistoryActivity : AppCompatActivity() {
                             app.preferences.fitFolderUri,
                     )
                     2 -> rebuildFitFiles()
+                    3 -> exportAllFit()
+                    4 -> showStorageHealth()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun exportAllFit() {
+        lifecycleScope.launch {
+            try {
+                val runs = withContext(Dispatchers.IO) {
+                    app.database.runDao().completedRuns().mapNotNull {
+                        app.database.runDao().runWithPoints(it.id)
+                    }
+                }
+                var exported = 0
+                for (data in runs) {
+                    withContext(Dispatchers.IO) { FitExporter(this@HistoryActivity).export(data) }
+                    exported++
+                }
+                showToast(getString(R.string.fit_bulk_exported, exported))
+            } catch (exception: Exception) {
+                showToast(getString(R.string.export_failed, exception.message ?: "unknown error"))
+            }
+        }
+    }
+
+    private fun showStorageHealth() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val selected = app.preferences.fitFolderUri
+            val folder = selected?.let { DocumentFile.fromTreeUri(this@HistoryActivity, it) }
+            val writable = folder?.canWrite() == true || selected == null
+            val readable = folder?.canRead() == true || selected == null
+            val fitCount = folder?.listFiles()?.count {
+                it.name?.endsWith(".fit", ignoreCase = true) == true
+            } ?: FitHistoryRestorer(this@HistoryActivity, app.database).discoverCount()
+            withContext(Dispatchers.Main) {
+                showToast(
+                    getString(
+                        R.string.storage_health_result,
+                        if (readable) getString(R.string.yes) else getString(R.string.no),
+                        if (writable) getString(R.string.yes) else getString(R.string.no),
+                        fitCount,
+                    ),
+                )
+            }
+        }
     }
 
     private fun createPortableBackup() {
@@ -286,7 +332,9 @@ class RunAdapter(
     override fun onBindViewHolder(holder: RunViewHolder, position: Int) {
         val run = runs[position]
         val dateFormat = SimpleDateFormat("EEE, MMM d · HH:mm", Locale.getDefault())
-        holder.date.text = "${ActivityType.fromStored(run.activityType).displayName} · " +
+        val label = run.name?.takeIf { it.isNotBlank() }
+            ?: ActivityType.fromStored(run.activityType).displayName
+        holder.date.text = "$label · " +
             dateFormat.format(Date(run.startedAtMillis))
         val unit = if (metricUnits) 1_000.0 else 1_609.344
         val name = if (metricUnits) "km" else "mi"
