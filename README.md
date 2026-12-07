@@ -45,8 +45,8 @@ $env:JAVA_HOME = 'C:\path\to\jdk-17'
 The APK is produced at:
 
 ```text
-app\build\outputs\apk\debug\KompaktFit-0.1.16-debug.apk
-app\build\outputs\apk\update\KompaktFit-0.1.16-update.apk
+app\build\outputs\apk\debug\KompaktFit-0.1.17-debug.apk
+app\build\outputs\apk\update\KompaktFit-0.1.17-update.apk
 ```
 
 The Gradle project intentionally contains no signing keys.
@@ -87,8 +87,8 @@ On PowerShell, encode the existing keystore for the secret with:
 After enabling the workflow, publish a build with a version tag:
 
 ```powershell
-git tag v0.1.16
-git push origin v0.1.16
+git tag v0.1.17
+git push origin v0.1.17
 ```
 
 Before installing a tagged APK, confirm that its signer still matches the
@@ -106,7 +106,7 @@ Use the dedicated update build for Kompakt installations:
 This produces:
 
 ```text
-app\build\outputs\apk\update\KompaktFit-0.1.16-update.apk
+app\build\outputs\apk\update\KompaktFit-0.1.17-update.apk
 ```
 
 The update APK uses the same application ID and signing certificate as the previous local KompaktFit builds. Its Gradle `versionCode` must always increase. Install it with **Install/Update** in Mudita Center, or:
@@ -139,7 +139,7 @@ Mudita supports sideloading with Mudita Center:
 
 1. Connect Kompakt to the computer.
 2. Open **Mudita Center > Manage Files > App installers**.
-3. Add `KompaktFit-0.1.16-debug.apk` and approve the installation.
+3. Add `KompaktFit-0.1.17-debug.apk` and approve the installation.
 4. Start KompaktFit from the device application list.
 
 See [device validation](docs/device-validation.md) before treating a build as Kompakt-compatible. The application is configured for AOSP 12/API 31 as its minimum.

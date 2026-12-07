@@ -14,7 +14,7 @@ val hasCompatibilitySigning = listOf(
     compatibilityKeyAlias,
     compatibilityKeyPassword,
 ).all { !it.isNullOrBlank() }
-val appVersionName = "0.1.16"
+val appVersionName = "0.1.17"
 
 base {
     archivesName.set("KompaktFit-$appVersionName")
@@ -28,7 +28,7 @@ android {
         applicationId = "app.kompaktfit"
         minSdk = 31
         targetSdk = 36
-        versionCode = 17
+        versionCode = 18
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
